@@ -9,7 +9,7 @@ A 2:30 demo of the Connected Nursery Tank: the real server and the real staff ap
 | `link.py` | TCP relay between the server and the broker; cutting it is take E |
 | `overlays/make_overlays.py` | Renders the cards in `overlays/*.png` (headless Chrome) |
 | `make_obs_scenes.py` | Builds `NurseryTank_Demo.json`, the OBS scene collection |
-| `phone_row.py` | Turns the saved phone screenshots into `docs/assets/app-screens.png` for the README |
+| `phone_row.py` | Turns the saved phone screenshots into `docs/assets/app-screens.jpg` for the README |
 
 ## 0. The runner
 

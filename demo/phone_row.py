@@ -4,14 +4,14 @@
     python3 demo/phone_row.py live gate broker     # any names from docs/assets/app/
 
 Each screenshot is scaled to the same height, given rounded corners, and placed side by side on a
-white background in docs/assets/app-screens.png. Needs Pillow (python3 -m pip install pillow).
+white background in docs/assets/app-screens.jpg. Needs Pillow (python3 -m pip install pillow).
 """
 import os, sys
 from PIL import Image, ImageDraw
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, "docs", "assets", "app")
-OUT = os.path.join(REPO, "docs", "assets", "app-screens.png")
+OUT = os.path.join(REPO, "docs", "assets", "app-screens.jpg")
 H, GAP, RADIUS = 900, 36, 36
 
 def rounded(im):
@@ -23,9 +23,10 @@ def rounded(im):
 def main(names):
     shots = []
     for n in names:
-        path = os.path.join(SRC, f"{n}.png")
-        if not os.path.exists(path):
-            sys.exit(f"missing {os.path.relpath(path, REPO)}: run ./record.sh dry first")
+        found = [os.path.join(SRC, f"{n}{ext}") for ext in (".png", ".jpg") if os.path.exists(os.path.join(SRC, f"{n}{ext}"))]
+        if not found:
+            sys.exit(f"missing docs/assets/app/{n}.png or .jpg: run ./record.sh dry first, or copy phone screenshots there")
+        path = found[0]
         im = Image.open(path).convert("RGB")
         shots.append(rounded(im.resize((round(im.width * H / im.height), H), Image.LANCZOS)))
     width = sum(s.width for s in shots) + GAP * (len(shots) + 1)
@@ -33,7 +34,7 @@ def main(names):
     x = GAP
     for s in shots:
         row.alpha_composite(s, (x, GAP)); x += s.width + GAP
-    row.convert("RGB").save(OUT, optimize=True)
+    row.convert("RGB").save(OUT, quality=88, optimize=True)
     print("wrote", os.path.relpath(OUT, REPO), f"({width}x{H + 2 * GAP})")
 
 if __name__ == "__main__":

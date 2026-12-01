@@ -22,6 +22,9 @@ It covers one nursery tank at the juvenile stage. Larvae, broodstock and sea cag
 | **F7** | Self-supervision | A stopped broker shows "No link to the broker" in under 1 s. A pulled cable is detected in 30.4 s |
 
 ## How it works
+<p align="center"><img src="docs/assets/app-screens.jpg" alt="The staff app on a phone: Live tab with DO 88.3 % and node online; Feeding tab with a meal where the camera stopped at pulse 17 (34 g) in shadow mode; Forecast tab warning that DO reaches 80 % in about 4 h 28 min; Alerts screen with a critical Node offline alert to acknowledge" width="760"></p>
+<p align="center"><sub>The staff app on a phone, with the simulated tank: Live, a meal judged by the camera, the DO forecast with the time left, and a critical alert.</sub></p>
+
 <p align="center"><img src="docs/diagrams/poc_network.png" alt="Farm network: the ESP32-S3 node and Pi A publish to the Pi B broker; the phone reaches Pi A's API through a Tailscale HTTPS address; alerts go out through Telegram; nothing on the Internet can open a connection into the farm" width="760"></p>
 
 The network plan above puts the server and camera on a Raspberry Pi (Pi A), reached from anywhere through Tailscale. For the bench demo, the server runs on a laptop instead.
@@ -103,7 +106,7 @@ Full method and results are in the [Phase 2 report](docs/TSYP14_Phase2_Report_Co
 | [`firmware/`](firmware/WALKTHROUGH.md) | ESP32-S3 node firmware v1 and its PC tests |
 | [`vision/`](vision/README.md) | Feeding-intensity clips (`clips/`) and uneaten pellets (`pellets/`) |
 | [`forecast/`](forecast/README.md) | DO forecast training and evaluation |
-| [`docs/`](docs/) | Phase 2 report (PDF; IEEE LaTeX source in `docs/report/`, `make -C docs/report`), UML and network diagrams, README images (`docs/assets/`) |
+| [`docs/`](docs/) | Phase 2 report (PDF; IEEE LaTeX source in `docs/report/`, `make -C docs/report`), UML and network diagrams, README images and phone screenshots (`docs/assets/`, `docs/assets/app/`) |
 | [`PROJECT.md`](PROJECT.md) | Start guide and project briefing |
 
 Not stored here: the datasets (see Disclosures), trained weights (`model.onnx`, `best.pt`, `forecast_*.joblib`, for GitHub Releases), Flutter platform folders, and secrets (`server/config.toml`, `firmware/include/secrets.h`; copy the example files).
