@@ -28,6 +28,14 @@ Outputs in `forecast_out/`: `forecast_results.csv` (the table below), one `.jobl
 
 The model is worth using up to 1 h. Beyond that it is no better than "DO stays the same" on these noisy freshwater ponds; the tank's own logs are needed for longer horizons.
 
-## Still to do
+## Use it in the server
 
-The server works in DO % saturation; the model was trained in mg/L. Plugging it into the server needs a small adapter: convert units (from temperature and salinity), resample the last readings to the 5 min grid, and build the same features as `make_features()`.
+`server/models/do_gbm.py` runs these models as a server plug-in. It converts the server's DO from % saturation to mg/L (oxygen solubility of seawater from temperature and salinity, Benson and Krause), puts the last 25 h on the same 5 min grid, builds the features with this script's `make_features()`, and converts the forecast back.
+
+1. Copy the four `forecast_*.joblib` files from `forecast_out/` to `server/models/weights/`.
+2. `python -m pip install -r server/requirements-model.txt`
+3. In the server's `config.toml`: `model = "models.do_gbm:forecast"` under `[forecast]`, then restart.
+
+With less than 1 h of DO it answers with the trend model. Settings: `AQUA_SALINITY_PSU` (default 37), `AQUA_TZ` (default Africa/Tunis), `AQUA_FORECAST_MODELS` (weights folder). Tests: `server/tests/test_do_gbm.py`.
+
+Still to do: train on N1's own logs. These models learned freshwater catfish ponds.

@@ -12,6 +12,10 @@ write a function like this one and set model = "package.module:function" in
         #          ... up to now + horizon_s; low and high bound the likely values
         ...
 
+A model that needs more than that (a longer past, or other quantities such as the
+temperature) adds a keyword parameter readings: readings(quantity, since) returns
+[(time, value), ...] from the database, oldest first. models/do_gbm.py does this.
+
 The severity, as in the report, is the time left before the critical limit:
 DO at 89 % falling 1 %/min, with a critical limit of 60 %, leaves about 29 min.
 """
@@ -19,6 +23,7 @@ DO at 89 % falling 1 %/min, with a critical limit of 60 %, leaves about 29 min.
 from __future__ import annotations
 
 import importlib
+import inspect
 import logging
 import math
 import threading
@@ -127,6 +132,15 @@ class ForecastService:
         self._cache: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
         self.model, self.model_name, self.model_note = self._load(cfg.forecast.model)
+        try:
+            self._wants_readings = "readings" in inspect.signature(self.model).parameters
+        except (TypeError, ValueError):
+            self._wants_readings = False
+
+    def _readings(self, quantity: str, since: float) -> list[tuple[float, float]]:
+        """Stored readings of any quantity since a time, oldest first (for plug-in models)."""
+        return [(r["ts"], r["value"]) for r in self.db.query(
+            "SELECT ts, value FROM readings WHERE quantity = ? AND ts >= ? ORDER BY ts", (quantity, since))]
 
     def get(self, quantity: str) -> dict[str, Any]:
         """The forecast of a quantity, recomputed when older than every_s."""
@@ -175,7 +189,8 @@ class ForecastService:
             "SELECT ts, value FROM readings WHERE quantity = ? AND ts >= ? ORDER BY ts",
             (quantity, now - f.history_min * 60))]
         try:
-            points = self.model(quantity, history, now, f.horizon_h * 3600, f.step_min * 60)
+            extra = {"readings": self._readings} if self._wants_readings else {}
+            points = self.model(quantity, history, now, f.horizon_h * 3600, f.step_min * 60, **extra)
             forecast = [[round(t, 1), round(mean, 3),
                          round(mean if low is None else low, 3), round(mean if high is None else high, 3)]
                         for t, mean, low, high in points]

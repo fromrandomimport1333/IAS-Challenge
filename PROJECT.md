@@ -48,7 +48,7 @@ App: in `app/`, `flutter create --project-name aqua_app .`, then `git checkout -
 ### Test
 
 ```bash
-cd server && python -m pip install -r requirements-dev.txt && python -m pytest   # 73 tests; end-to-end ones need mosquitto
+cd server && python -m pip install -r requirements-dev.txt && python -m pytest   # 79 tests; end-to-end ones need mosquitto
 cd app && flutter test
 cd firmware && pio run                                                          # build for the ESP32-S3
 ```
@@ -77,7 +77,7 @@ make -C docs/report        # writes docs/TSYP14_Phase2_Report_Connected_Nursery_
 **Tech stack:** ESP32-S3 (Arduino, PlatformIO), Mosquitto MQTT, Python (FastAPI, SQLite, paho-mqtt), Telegram bot, Flutter, PyTorch → ONNX Runtime on Raspberry Pi 5, scikit-learn gradient boosting, LaTeX.
 
 **Key features and results:**
-- 73 automated server tests, including end-to-end tests against a real Mosquitto broker.
+- 79 automated server tests, including end-to-end tests against a real Mosquitto broker.
 - Broker loss is detected in under 1 s (stopped) and in 30.4 s (frozen link).
 - The feeding-intensity model scores 78.3 % accuracy on unseen sessions and catches 96.6 % of stops (MobileNetV3, about 0.1 to 0.2 s per clip on a Pi 5, estimated).
 - The DO forecast is 10.5 % better than persistence at 30 min and 8.1 % better at 1 h, with 94 % low-DO recall.

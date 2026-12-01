@@ -32,7 +32,7 @@ The network plan above puts the server and camera on a Raspberry Pi (Pi A), reac
 - **Simulated tank** (`server/tools/fake_node.py`): plays the node and the camera, with scenarios, until the real probes are installed.
 - **Staff app** (`app/`, Flutter): Live, Feeding and Forecast tabs, plus alerts with acknowledgment. It has viewer and operator roles.
 - **Vision** (`vision/`, PyTorch → ONNX Runtime on a Raspberry Pi 5): a feeding-intensity classifier on 2 s clips, plus an uneaten-pellet detector (YOLO26s, in progress).
-- **Forecast** (`forecast/`, scikit-learn): one gradient boosting model per horizon (30 min, 1 h, 3 h, 6 h).
+- **Forecast** (`forecast/`, scikit-learn): one gradient boosting model per horizon (30 min, 1 h, 3 h, 6 h). The server runs it through `server/models/do_gbm.py` (`model = "models.do_gbm:forecast"`, weights in `server/models/weights/`); the 15-min trend stays the default and the fallback.
 
 | Rule | When | Result |
 |---|---|---|
@@ -76,7 +76,7 @@ All data comes from the simulator. No real farm data is in the repository.
 
 ## Tests and evaluation
 ```bash
-cd server && python -m pip install -r requirements-dev.txt && python -m pytest   # 73 tests: alert, feeding, forecast, API rules + end-to-end with a real Mosquitto
+cd server && python -m pip install -r requirements-dev.txt && python -m pytest   # 79 tests: alert, feeding, forecast, API rules + end-to-end with a real Mosquitto
 cd app && flutter test                                                          # 2 widget tests against a fake server
 sh firmware/extras/host_tests/run_tests.sh                                      # firmware logic on a PC against mocks (boot, commands, hard cap, broker loss, ...)
 cd vision/clips && python train_clips.py --cache cache --arch frames            # trains, then tests on held-out sessions
@@ -91,6 +91,7 @@ cd forecast && python train_forecast.py                                         
 | Uneaten pellets, YOLO26s | precision 0.62, recall 0.61, mAP50 0.61 (target: 8 pellets out of 10, not reached yet) |
 | DO forecast, 30 min / 1 h | MAE 0.84 / 0.99 mg/L, 10.5 % / 8.1 % better than persistence; low-DO recall 94 % / 92 % |
 | DO forecast, 3 h / 6 h | No gain over persistence yet; needs N1's own logs |
+| Server trend, sudden O₂ failure (simulated tank, real speed) | Forecast alert 10.3 min before DO < 60 % with the 15-min window; none with a 60-min window (`server/tests/test_forecast.py`) |
 
 Full method and results are in the [Phase 2 report](docs/TSYP14_Phase2_Report_Connected_Nursery_Tank.pdf), Sections VI and VII. Not validated yet: the real probes and actuators, alert delivery time, the Pi 5 time per clip (team estimate: 0.1 to 0.2 s), and anything with live fish.
 

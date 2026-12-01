@@ -54,3 +54,8 @@ docs/report/*.aux
 docs/report/*.log
 docs/report/*.out
 docs/report/report.pdf
+
+# Demo runtime files (database, login, logs)
+demo/.run/
+# OBS collection: generated with absolute local paths (python3 demo/make_obs_scenes.py)
+demo/NurseryTank_Demo.json

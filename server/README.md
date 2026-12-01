@@ -11,7 +11,7 @@ What it does:
 
 - Stores every reading the node sends, in a SQLite file (`aqua.db`), with its 10-minute trend.
 - Raises alerts: thresholds (warning or critical), forecasts that reach a critical limit soon, node offline, no link to the broker, sensor faults, refused or unanswered commands, appetite drops. A critical alert not acknowledged within 3 min escalates once; an alert clears after 10 min of good news. Telegram messages are optional.
-- Forecasts DO and temperature up to 6 h ahead, with the time left before the critical limit. The built-in model is a straight-line trend; the team's model plugs in its place (section 9).
+- Forecasts DO and temperature up to 6 h ahead, with the time left before the critical limit. The built-in model is a straight-line trend; the team's gradient boosting model runs in its place with `model = "models.do_gbm:forecast"` (section 9).
 - Runs the feeding gate (allow, reduce or suspend each meal), meals with a cap, the camera's judgment of each pulse, the meal plan, and the appetite.
 - Sends commands confirmed in two steps (timed overrides of the O2 valve, air boost and heater; meals), waits for the node's answer, and logs everything.
 - Handles logins with two roles: viewer (reads, acknowledges alerts) and operator (also sends commands).
@@ -205,7 +205,7 @@ The end-to-end test starts a real Mosquitto, the simulated node and the server; 
 
 ## 9. Plug in the team's forecast model
 
-The built-in `trend` model draws a straight line through the last 60 min of readings: enough to build and test the app, not the report's forecasting model. To use your model, write a function in a file next to the `aquaserver` folder, for example `models/do_model.py`:
+The built-in `trend` model draws a straight line through the last 15 min of readings (`history_min`; a 60 min window warned too late for a sudden oxygen failure, see `tests/test_forecast.py`): enough to build and test the app, not the report's forecasting model. To use your model, write a function in a file next to the `aquaserver` folder, for example `models/do_model.py`:
 
 ```python
 def forecast(quantity, history, now, horizon_s, step_s):

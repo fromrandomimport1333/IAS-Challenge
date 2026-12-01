@@ -1,0 +1,5 @@
+-r requirements.txt
+# Only for the team forecast model (models/do_gbm.py)
+pandas>=2.2
+scikit-learn>=1.5
+joblib>=1.4

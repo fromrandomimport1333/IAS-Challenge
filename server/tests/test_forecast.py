@@ -132,3 +132,45 @@ def test_broken_or_missing_plug_in(tmp_path, clock):
     s = with_model(tmp_path, clock, "nowhere:nothing")
     assert s.forecast.model_name == "trend" and "could not be loaded" in s.forecast.model_note
     s.db.close()
+
+
+def _lead_time_min(history_min: int) -> float | None:
+    """A sudden O2 failure on the simulated tank (real speed, one reading every 2 s): minutes between
+    the trend's first forecast alert and DO actually going below 60 %, or None if no forecast alert
+    came before DO went below 60 % (after that, the threshold alert takes over)."""
+    from aquaserver.config import Config
+    from tools.fake_node import FakeNode
+
+    f = Config().forecast
+    node = FakeNode("unused", 1, speed=1.0, verbose=False, seed=7)
+    start = node.started = NOW
+    node.do_drop = (3600.0, None)                      # one hour of healthy water, then the failure
+    history, t, last, alert, critical = [], start, -1e9, None, None
+    while t < start + 3 * 3600 and critical is None:
+        node._step(2.0 / 60, t)
+        history.append((t, node.do_pct))
+        t += 2.0
+        if t - start >= 3600 and t - last >= f.every_s:
+            last = t
+            recent = [p for p in history if p[0] >= t - history_min * 60]
+            points = trend_forecast("do_pct", recent, t, f.horizon_h * 3600, f.step_min * 60)
+            crossing = first_crossing(t, node.do_pct, points, DO_LIMITS, t)
+            if alert is None and crossing and crossing["level"] == "critical" \
+                    and crossing["in_min"] <= f.alert_within_min:
+                alert = t
+        if critical is None and node.do_pct < 60:
+            critical = t
+    assert critical, "the simulated failure never brought DO below 60 %"
+    return None if alert is None else (critical - alert) / 60
+
+
+def test_default_window_warns_before_a_sudden_oxygen_failure():
+    from aquaserver.config import Config
+    lead = _lead_time_min(Config().forecast.history_min)
+    assert lead is not None and lead >= 5
+
+
+def test_a_60_min_window_warns_too_late():
+    """Why the default is not 60 min: the line lagged so far behind a sudden drop that no forecast
+    alert came before DO crossed the limit."""
+    assert _lead_time_min(60) is None

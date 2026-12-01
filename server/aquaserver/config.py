@@ -80,7 +80,7 @@ class ForecastConfig:
     quantities: list[str] = field(default_factory=lambda: ["do_pct", "temp_c"])
     horizon_h: int = 6           # how far ahead the forecast goes
     step_min: int = 10           # one forecast point every 10 min
-    history_min: int = 60        # the built-in trend model looks at the last 60 min
+    history_min: int = 15        # the built-in trend model looks at the last 15 min (60 min warned too late, see tests)
     every_s: int = 60            # recompute every minute
     alert_within_min: int = 30   # alert when a critical limit is forecast sooner than this
     model: str = "trend"         # or "package.module:function" for the team's model

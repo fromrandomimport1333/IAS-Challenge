@@ -39,7 +39,7 @@
 \maketitle
 
 \begin{abstract}
-Tank N1, in the nursery of Aquaculture Tunisienne, holds juvenile sea bream and sea bass. Its water is read by hand every 2\,h and meals follow a fixed plan, so an oxygen drop, a sick batch or wasted feed is noticed late. We propose a connected tank: an ESP32-S3 node that measures every 60\,s and regulates oxygen and temperature behind wired fail-safes; a server that keeps one history per batch, forecasts dissolved oxygen (DO) 6\,h ahead, escalates alerts and decides each meal; a camera that stops a meal when the fish stop eating; and a staff app. Our bench proof of concept (PoC) runs the whole data chain with a simulated tank and passes 73 automated tests; a feeding-intensity model trained on public video reaches 78.3\pct{} accuracy on unseen sessions and runs on a Raspberry Pi~5; a DO forecast beats persistence by 10.5\pct{} at 30\,min.
+Tank N1, in the nursery of Aquaculture Tunisienne, holds juvenile sea bream and sea bass. Its water is read by hand every 2\,h and meals follow a fixed plan, so an oxygen drop, a sick batch or wasted feed is noticed late. We propose a connected tank: an ESP32-S3 node that measures every 60\,s and regulates oxygen and temperature behind wired fail-safes; a server that keeps one history per batch, forecasts dissolved oxygen (DO) 6\,h ahead, escalates alerts and decides each meal; a camera that stops a meal when the fish stop eating; and a staff app. Our bench proof of concept (PoC) runs the whole data chain with a simulated tank and passes 79 automated tests; a feeding-intensity model trained on public video reaches 78.3\pct{} accuracy on unseen sessions and runs on a Raspberry Pi~5; a DO forecast beats persistence by 10.5\pct{} at 30\,min.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -236,13 +236,13 @@ The PoC implements the TO-BE chain on a bench, with a simulated tank where the h
 \toprule
 Part & What is implemented & State\\\midrule
 Broker (Pi B) & Mosquitto; all topics under hatchery/n1/; the node's Last Will & Running\\
-Server, v2 & Ingest; limits and alerts with escalation; supervision of the node and of its own broker link; 6\,h forecast; feeding gate and meals in shadow mode; two-step commands; HTTP API; Telegram & Running; 73 tests pass\\
+Server, v2 & Ingest; limits and alerts with escalation; supervision of the node and of its own broker link; 6\,h forecast; feeding gate and meals in shadow mode; two-step commands; HTTP API; Telegram & Running; 79 tests pass\\
 Simulated tank & Plays the node and the camera, with scenarios: oxygen drop, heat, low appetite, refused commands, camera down & Running\\
 Staff app & Flutter: Live, Feeding and Forecast tabs, alerts with acknowledgment; viewer and operator roles & Runs on a phone with the server\\
 Tank node & Firmware v1 for the ESP32-S3: 60\,s cycle, value checks, valve hard cap of 600\,s, stale and repeated commands refused, 10\,s watchdog, relays off at boot. Bench prototype with a DHT22 sensor and a servo standing in for a valve, publishing to Pi B over Wi-Fi & Prototype; version 2 commands and real probes to add\\
 Probes, actuators & Optical DO, pH, \Otwo{} valves, heater and feeder: chosen and priced & To order before Phase 3\\
 Vision & Feeding-intensity classifier trained on AV-FFIA, exported for the Pi 5 & Trained; 78.3\pct{} on new sessions\\
-Forecast & Linear trend on the last 60\,min with a 95\pct{} prediction interval; gradient boosting models for 30\,min to 6\,h, trained on pond data & Trend running; models trained, to plug in\\\bottomrule
+Forecast & Linear trend on the last 15\,min with a 95\pct{} prediction interval; gradient boosting models for 30\,min to 6\,h, trained on pond data & Trend running; models run as a server plug-in once the weights are installed\\\bottomrule
 \end{tabularx}
 \end{table*}
 
@@ -250,7 +250,7 @@ Forecast & Linear trend on the last 60\,min with a 95\pct{} prediction interval;
 With no camera on N1 yet, we train on AV-FFIA~\cite{avffia}: public clips of a marine fish (spotted knifejaw, about 150\,g) in a 3\,m recirculating tank, filmed from a tripod about 2\,m high and labelled none, weak, medium or strong feeding. Our copy holds 7,104 clips of 2\,s from 40 sessions over 4 days (none 1,181; weak 2,143; medium 1,775; strong 2,005). We balance the labels at about 1,190 clips each, keep 16 frames per clip at 112\,$\times$\,112\,px, and split by session (70, 15 and 15\pct) so that test clips come from sessions the model never saw. Two models are compared: MobileNetV3~\cite{mobilenetv3} applied to each frame, then pooled into appearance and frame-to-frame change, and R(2+1)D-18~\cite{r2plus1d}, a 3D network pretrained on human action videos. Training runs on an RTX 5070 laptop GPU with mixed precision and early stopping on validation accuracy. The chosen model is exported to ONNX and runs on the Pi 5 with ONNX Runtime, without PyTorch; in our test run the export matched PyTorch's probabilities to within $1.2\times10^{-7}$. For each feeder pulse the unit publishes an activity score, the expected level from 0 to 1, and a stop flag, raised when none and weak together pass 50\pct.
 
 \subsection{Oxygen Forecast}
-Until tank data exists, the server projects a linear trend of the last 60\,min (minute means, 95\pct{} prediction interval, clamped at zero) 6\,h ahead in 10-min steps, and reports when it first crosses the critical limit. The team's model replaces it through a plug-in interface. We trained it on the open IoT fish pond dataset~\cite{udanor}: DO, temperature and pH every few seconds in catfish ponds over 65 to 134 days. Readings outside physical limits are removed, the rest are reduced to 5-min medians, which drop single spikes, and gaps up to 30\,min are filled. One gradient boosting model per horizon (30\,min, 1\,h, 3\,h, 6\,h) predicts the change in DO from the past only: recent values and trend, temperature, pH and hour of day. Each pond's first 75\pct{} of time trains it and its last 25\pct{} tests it.
+Until tank data exists, the server projects a linear trend of the last 15\,min (minute means, 95\pct{} prediction interval, clamped at zero) 6\,h ahead in 10-min steps, and reports when it first crosses the critical limit. The team's model replaces it through a plug-in that converts \% saturation to mg/L from temperature and salinity and builds the training features from the last 25\,h. We trained it on the open IoT fish pond dataset~\cite{udanor}: DO, temperature and pH every few seconds in catfish ponds over 65 to 134 days. Readings outside physical limits are removed, the rest are reduced to 5-min medians, which drop single spikes, and gaps up to 30\,min are filled. One gradient boosting model per horizon (30\,min, 1\,h, 3\,h, 6\,h) predicts the change in DO from the past only: recent values and trend, temperature, pH and hour of day. Each pond's first 75\pct{} of time trains it and its last 25\pct{} tests it.
 
 \subsection{Demonstration}
 In the pitch, the simulated tank plays an oxygen drop: the app shows the forecast, the alert with its time left, the escalation and the suspended meal. AV-FFIA clips played on the Pi 5, from strong to none, show the activity falling and the stop rising.
@@ -271,7 +271,8 @@ Meal in shadow mode: camera stop near 10\,g, feeder on to the 20\,g cap, appetit
 Silent node: shown offline, alert raised & End-to-end test & Pass\\
 Broker stopped (Mosquitto shut down) & End-to-end test; node state in the app & ``No link to the broker'' in under 1\,s\\
 Broker frozen, as with a pulled cable & Same; keepalive of 15\,s & Detected in 30.4\,s; online again when back\\
-Alert, feeding, forecast and API rules & 71 unit tests & Pass\\
+Alert, feeding, forecast and API rules & 73 unit tests & Pass\\
+Sudden \Otwo{} failure: forecast alert before DO $<$ 60\pct & Simulated tank, real speed, server's trend code & 10.3\,min ahead (15-min window); none with 60\,min\\
 Staff app: static analysis; real server answers read in all five node states & Dart analyzer, Flutter 3.29 and stable & 0 errors\\
 Node firmware v1: clean build; 60\,s cycle keeps time; pH pipeline & ESP32-S3 build, all warnings; PC tests & Pass, no drift\\\bottomrule
 \end{tabularx}
@@ -339,7 +340,7 @@ One avoided oxygen failure in one tank saves 13,000 to 50,000\,EUR of juveniles,
 
 % ================================================================ IX
 \section{Conclusion and Road to the MVP}
-The PoC shows that the TO-BE chain works end to end on a bench. Readings flow through one broker. The server forecasts, alerts, escalates and gates meals. Staff act only through confirmed commands, and the system says so when it loses its own link. Before Phase 3 we will: (1)~give the node the version 2 commands, then order and install the real probes and actuators on the fishless test tank; (2)~complete the vision results and train a pellet detector on our own images; (3)~plug the forecast models into the server and retrain them on N1 logs, to reach 6\,h ahead; (4)~add SMS and the siren on the gateway; (5)~run shadow mode on N1 with the biologist, then close the loop after sign-off; (6)~publish the user manual and the GitHub repository. The farm will provide the setpoints and alert limits by batch age, the feeding table, and the volume and density of N1.
+The PoC shows that the TO-BE chain works end to end on a bench. Readings flow through one broker. The server forecasts, alerts, escalates and gates meals. Staff act only through confirmed commands, and the system says so when it loses its own link. Before Phase 3 we will: (1)~give the node the version 2 commands, then order and install the real probes and actuators on the fishless test tank; (2)~complete the vision results and train a pellet detector on our own images; (3)~retrain the forecast models, already wired into the server, on N1 logs, to reach 6\,h ahead; (4)~add SMS and the siren on the gateway; (5)~run shadow mode on N1 with the biologist, then close the loop after sign-off; (6)~publish the user manual and the GitHub repository. The farm will provide the setpoints and alert limits by batch age, the feeding table, and the volume and density of N1.
 
 % ================================================================ references
 \begin{thebibliography}{99}

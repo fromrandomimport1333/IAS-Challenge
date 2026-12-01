@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import sys
 import threading
 import time
 
@@ -163,6 +164,30 @@ class FakeNode:
             if now >= next_telemetry and self.client.is_connected():
                 next_telemetry = now + self.interval
                 self._publish_telemetry()
+
+    def trigger(self, word: str) -> str:
+        """Start or end a scenario now, for live demos: drop, fix, hot, cool."""
+        elapsed = time.time() - self.started
+        with self.lock:
+            if word == "drop":
+                self.do_drop = (elapsed, None)
+            elif word == "fix":
+                self.do_drop = (self.do_drop[0] if self.do_drop[0] is not None else elapsed, elapsed)
+            elif word == "hot":
+                self.hot = (elapsed, None)
+            elif word == "cool":
+                self.hot = (self.hot[0] if self.hot[0] is not None else elapsed, elapsed)
+            else:
+                return f"unknown command {word!r}: use drop, fix, hot or cool"
+            state = f"DO {self.do_pct:.1f} %, {self.temp_c:.2f} °C"
+        return f"{word} at {elapsed:.0f} s ({state})"
+
+    def read_commands(self, stream) -> None:
+        """One word per line on the stream (stdin): drop, fix, hot, cool."""
+        for line in stream:
+            word = line.strip().lower()
+            if word:
+                self._say(self.trigger(word))
 
     def _active(self, window: tuple[float | None, float | None], now: float) -> bool:
         start, end = window
@@ -390,6 +415,8 @@ def main() -> None:
     p.add_argument("--pulse-every", type=float, default=2.0, help="seconds between feeder pulses")
     p.add_argument("--camera-down", action="store_true", help="simulate a camera unit that does not answer")
     p.add_argument("--seed", type=int, help="random seed, to repeat the same run")
+    p.add_argument("--commands", action="store_true",
+                   help="read live commands on stdin, one per line: drop, fix (oxygen problem), hot, cool")
     a = p.parse_args()
 
     node = FakeNode(a.host, a.port, a.prefix, a.interval, a.speed, a.username, a.password,
@@ -397,6 +424,9 @@ def main() -> None:
                     not a.no_ts_check, a.max_duration, a.appetite_g, a.pulse_every, a.camera_down,
                     seed=a.seed)
     node.start()
+    if a.commands:
+        node._say("live commands on: type drop, fix, hot or cool, then Enter")
+        threading.Thread(target=node.read_commands, args=(sys.stdin,), name="commands", daemon=True).start()
     try:
         while True:
             time.sleep(1)
