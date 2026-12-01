@@ -1,0 +1,87 @@
+% Architecture diagram for the README (same drawing as Fig. 1 of the report).
+% Build: cd docs/assets && pdflatex architecture.tex && pdftoppm -png -r 220 -singlefile architecture.pdf architecture
+\documentclass[border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\newcommand{\Otwo}{O\textsubscript{2}}
+\begin{document}
+\begin{tikzpicture}[x=0.254mm,y=-0.254mm,font=\sffamily\fontsize{7.4}{8.8}\selectfont,
+  t/.style={anchor=base west,inner sep=0pt},
+  h/.style={anchor=base west,inner sep=0pt,font=\sffamily\bfseries\fontsize{8.2}{9.5}\selectfont},
+  lab/.style={anchor=base west,inner sep=0pt,font=\sffamily\fontsize{6.2}{7}\selectfont,text=black!70},
+  box/.style={draw=black!80,line width=0.8pt,rounded corners=1.5mm,fill=white},
+  plan/.style={box,dash pattern=on 3.5pt off 2pt},
+  conn/.style={draw=black!65,line width=0.85pt,{Stealth[length=4pt]}-{Stealth[length=4pt]}},
+  conn1/.style={draw=black!65,line width=0.85pt,-{Stealth[length=4pt]}},
+  badge/.style={fill=black!75,rounded corners=0.7mm,text=white,inner sep=0pt,minimum width=22*0.254mm,
+                minimum height=14*0.254mm,font=\sffamily\bfseries\fontsize{6}{7}\selectfont}]
+  \node[lab,font=\sffamily\bfseries\fontsize{6.2}{7}\selectfont] at (8,11) {TANK N1 \textperiodcentered{} EDGE};
+  \node[lab,font=\sffamily\bfseries\fontsize{6.2}{7}\selectfont] at (290,11) {GATEWAY};
+  \node[lab,font=\sffamily\bfseries\fontsize{6.2}{7}\selectfont] at (474,11) {SERVER AND STAFF};
+  \draw[conn] (222,62) -- (256,62) -- (256,116) -- (288,116);
+  \draw[conn] (222,226) -- (256,226) -- (256,152) -- (288,152);
+  \draw[conn] (430,124) -- (472,124);
+  \draw[conn1,dash pattern=on 3pt off 2pt] (360,174) -- (360,198);
+  \draw[conn] (526,154) -- (526,174);
+  \draw[conn1] (640,154) -- (640,174);
+  \node[lab] at (226,55) {Wi-Fi \textperiodcentered{} MQTT};
+  \node[lab] at (226,219) {MQTT};
+  \node[lab] at (433,117) {Ethernet};
+  \node[lab] at (531,168) {HTTP};
+  \node[lab] at (645,168) {alerts};
+  \draw[box] (8,20) rectangle (222,110);
+  \node[h] at (18,40) {Tank node \textperiodcentered{} ESP32-S3};
+  \node[t] at (18,57) {reads DO, \textdegree C and pH every 60\,s};
+  \node[t] at (18,71) {regulates air, then \Otwo, and heat};
+  \node[t] at (18,85) {drives the feeder pulse by pulse};
+  \node[t] at (18,99) {refuses unsafe commands};
+  \draw[plan] (8,122) rectangle (222,178);
+  \node[h] at (18,141) {Wired fail-safes, no software};
+  \node[t] at (18,157) {normally open emergency \Otwo{} valve};
+  \node[t] at (18,171) {thermal cut-out \textperiodcentered{} float \textperiodcentered{} watchdog};
+  \draw[plan] (8,190) rectangle (222,266);
+  \node[h] at (18,212) {Camera unit \textperiodcentered{} Raspberry Pi 5};
+  \node[t] at (18,228) {feeding-intensity model per pulse};
+  \node[t] at (18,242) {gives activity 0 to 1 and stop};
+  \node[t] at (18,256) {pellet counter, YOLO (planned)};
+  \draw[draw=black,line width=1.1pt,rounded corners=1.5mm,fill=black!8] (290,94) rectangle (430,174);
+  \node[h] at (300,116) {Broker \textperiodcentered{} Pi B};
+  \node[t] at (300,133) {Mosquitto, MQTT};
+  \node[t] at (300,147) {topics hatchery/n1/\dots};
+  \node[t] at (300,161) {Last Will: node offline};
+  \draw[plan] (290,200) rectangle (430,246);
+  \node[h] at (300,219) {SMS + siren (MVP)};
+  \node[t] at (300,235) {if the server is down};
+  \draw[box] (474,20) rectangle (692,154);
+  \node[h] at (484,40) {Server \textperiodcentered{} laptop in the PoC};
+  \node[t] at (484,58) {one database per batch};
+  \node[t] at (484,72) {limits, alerts, escalation (3 min)};
+  \node[t] at (484,86) {DO and \textdegree C forecast, 6\,h ahead};
+  \node[t] at (484,100) {feeding gate and meals};
+  \node[t] at (484,114) {two-step commands};
+  \node[t] at (484,128) {node and broker supervision};
+  \node[t] at (484,142) {HTTP API, Telegram bot};
+  \draw[box] (474,176) rectangle (578,248);
+  \node[h] at (484,196) {Staff app};
+  \node[t] at (484,212) {Flutter};
+  \node[t] at (484,226) {live \textperiodcentered{} feeding};
+  \node[t] at (484,239) {forecast \textperiodcentered{} alerts};
+  \draw[box] (588,176) rectangle (692,248);
+  \node[h] at (598,196) {Telegram};
+  \node[t] at (598,212) {alerts to staff};
+  \node[t] at (598,226) {escalation if not};
+  \node[t] at (598,239) {acknowledged};
+  \foreach \x/\y/\b in {181/20/B1,206/20/B5,156/190/B2,181/190/B3,206/190/B6,601/20/B1,626/20/B3,651/20/B4,676/20/B5}
+    \node[badge] at (\x,\y) {\b};
+  \draw[black!80,line width=0.9pt] (8,282) -- (34,282);
+  \node[lab,font=\sffamily\fontsize{6.6}{8}\selectfont] at (40,285.5) {running in the PoC};
+  \draw[black!80,line width=0.9pt,dash pattern=on 3.5pt off 2pt] (150,282) -- (176,282);
+  \node[lab,font=\sffamily\fontsize{6.6}{8}\selectfont] at (182,285.5) {designed, simulated or planned};
+  \node[badge] at (363,282) {Bn};
+  \node[lab,font=\sffamily\fontsize{6.6}{8}\selectfont] at (380,285.5) {bottleneck (B1 to B6) removed by this part};
+\end{tikzpicture}
+\end{document}

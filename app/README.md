@@ -89,7 +89,7 @@ How the data moves: the home screen asks for `GET /api/tank` every 5 s whatever 
 
 - The code was checked with the Dart analyzer 3.14, with Flutter's lint rules, against two Flutter versions: 3.29.0 (no issues) and the stable branch of 19 November 2026 (no errors or warnings; only the deprecation hint above). Packages: `fl_chart` 1.3.1, `shared_preferences` 2.5.6 and the current source of `http` (1.7 in development).
 - The API client and the JSON classes were run against real answers of the server version 2, including the five node states and an answer from an older server without them.
-- The app itself was not run on a phone, an emulator or Chrome, and `flutter test` was not run: tell me what you see or any error, with its message.
+- The team ran the app on a phone against the server (Live, Feeding and Forecast tabs, alerts).
 
 ## Not included
 

@@ -1,0 +1,380 @@
+% Connected Nursery Tank: TSYP14 IAS Technical Challenge, Phase 2 technical report (IEEE conference format).
+% Build: make -C docs/report   (pdflatex twice; IEEEtran.cls v1.8b is kept next to this file)
+\documentclass[conference,a4paper]{IEEEtran}
+
+% ---------------------------------------------------------------- values to fill
+% Raspberry Pi 5 inference time per 2 s clip (Table VII): team estimates, replace with measured values.
+\newcommand{\PiTimeFrames}{0.1 to 0.2\,s}
+\newcommand{\PiTimeRtwoD}{1.5 to 3\,s}
+
+% ---------------------------------------------------------------- packages
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\usepackage{cite}
+\usepackage{array,tabularx,booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\Otwo}{O\textsubscript{2}}
+\newcommand{\m}{m\textsuperscript{3}}
+\newcommand{\pct}{\,\%}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\setlength{\tabcolsep}{3pt}
+\newcommand{\tfont}{\footnotesize\renewcommand{\arraystretch}{1.12}}
+
+\hypersetup{pdftitle={Connected Nursery Tank for Juvenile Sea Bream and Sea Bass}}
+
+\begin{document}
+
+\title{Connected Nursery Tank for Juvenile Sea Bream and Sea Bass: From a Manual AS-IS Process to a Tested Proof of Concept}
+
+\author{\IEEEauthorblockN{TSYP14 IAS Technical Challenge, Phase 2 Technical Report}
+\IEEEauthorblockA{Industrial partner: Aquaculture Tunisienne, nursery tank N1\\ 1 December 2026}}
+
+\maketitle
+
+\begin{abstract}
+Tank N1, in the nursery of Aquaculture Tunisienne, holds juvenile sea bream and sea bass. Its water is read by hand every 2\,h and meals follow a fixed plan, so an oxygen drop, a sick batch or wasted feed is noticed late. We propose a connected tank: an ESP32-S3 node that measures every 60\,s and regulates oxygen and temperature behind wired fail-safes; a server that keeps one history per batch, forecasts dissolved oxygen (DO) 6\,h ahead, escalates alerts and decides each meal; a camera that stops a meal when the fish stop eating; and a staff app. Our bench proof of concept (PoC) runs the whole data chain with a simulated tank and passes 73 automated tests; a feeding-intensity model trained on public video reaches 78.3\pct{} accuracy on unseen sessions and runs on a Raspberry Pi~5; a DO forecast beats persistence by 10.5\pct{} at 30\,min.
+\end{abstract}
+
+\begin{IEEEkeywords}
+aquaculture, Internet of Things, MQTT, dissolved oxygen forecasting, fish feeding intensity, edge computing, fail-safe control
+\end{IEEEkeywords}
+
+% ================================================================ I
+\section{Industrial Problem}
+Tunisia farmed 23,200\,t of fish in 2024, led by European sea bass and gilthead sea bream, and targets 35,000\,t by 2030~\cite{mispeces}. Every farm starts from hatchery juveniles. In the nursery, juveniles of 2 to 3\,g live at up to 20\,kg/\m{} in tanks of 10 to 25\,\m{} and are fed every 2\,h, from 08:00 to 20:00~\cite{faosparus}. At that density oxygen is the fastest risk: in July 2024, one failure of the oxygen supply killed about 200,000 juvenile Arctic char on a Norwegian farm~\cite{salmonbiz}. Disease and feeding weigh too: Mediterranean farms lose 15\pct{} of their sea bass and 20\pct{} of their sea bream over a production cycle, 10\pct{} of the fish to pathogens in both species~\cite{muniesa}.
+
+\textbf{Problem.} In tank N1, oxygen drops, sickness and overfeeding are seen late, because the water is read by hand every 2\,h, meals follow a fixed plan and fish are measured only at grading~\cite{interview}. \textbf{Scope:} tank N1 at the juvenile stage; larvae, broodstock and sea cages are left out. The project serves the challenge's three focus areas: a \emph{resilient} tank, safe when software, network or power fail; \emph{efficient and sustainable} feeding matched to appetite; \emph{digitalised} operation with one history per batch. \textbf{Aim:} forecast oxygen up to 6\,h ahead, stay safe if software fails, and stop each meal when the fish stop eating.
+
+The paper follows the challenge method: AS-IS mapping (Section~\ref{sec:asis}), state of the art (Section~\ref{sec:sota}), comparison (Section~\ref{sec:compare}), development (Sections~\ref{sec:tobe} and~\ref{sec:poc}), validation (Section~\ref{sec:validation}) and impact (Section~\ref{sec:impact}).
+
+% ================================================================ II
+\section{AS-IS Process Mapping}\label{sec:asis}
+We mapped the daily routine of tank N1 as a swimlane flowchart from an interview with the farm staff on 13 October 2026~\cite{interview}, then asked why a batch is at risk with a cause-and-effect (Ishikawa, 6M) analysis. The routine has eight steps: (1)~a staff round every 2\,h; (2)~DO, temperature and pH read by hand; (3)~a judgment, OK or not; (4)~oxygen and air set by hand; (5)~values noted on an Excel sheet; (6)~meals by a fixed plan, leftovers unchecked; (7)~visits of the biologist at long intervals; (8)~fish sized only at grading. Information moves on paper and in separate sheets, so nothing links a batch to its water, meals and incidents. The resources are staff rounds and occasional biologist visits; the constraints are seawater and humidity on the equipment, live fish that allow no risky test, and our budget of 1,500 to 2,500\,USD. Table~\ref{tab:bottlenecks} turns each weak step into a bottleneck and its TO-BE answer.
+
+\begin{table}[!t]
+\caption{Bottlenecks of the AS-IS Process and Their TO-BE Answer}\label{tab:bottlenecks}
+\centering\tfont
+\begin{tabularx}{\columnwidth}{@{}p{0.06\columnwidth}P{0.26\columnwidth}P{0.27\columnwidth}L@{}}
+\toprule
+\# & AS-IS step, bottleneck & Consequence & TO-BE answer\\\midrule
+B1 & Step 2: water read by hand & A drop stays unseen for up to 2\,h & Readings every 60\,s, alerts, DO forecast\\
+B2 & Step 7: rare biologist visits & Sickness is seen late & Fish activity scored at every meal\\
+B3 & Step 6: fixed feeding plan & Leftovers unchecked, water degraded & Feeding gate; camera stops the meal\\
+B4 & Step 5: separate Excel sheets & No linked history per batch & One database per batch\\
+B5 & Step 4: \Otwo{} and air set by hand & A supply failure goes unseen & Node regulates; normally open \Otwo{} valve\\
+B6 & Step 8: sized only at grading & No fish statistics; cannibalism~\cite{faolabrax} & Activity statistics; size by vision (MVP)\\\bottomrule
+\multicolumn{4}{@{}p{\columnwidth}@{}}{\scriptsize Baseline: at most 12 water readings a day~\cite{interview}, 7 meals a day~\cite{faosparus}, 15 to 20\pct{} of fish lost per cycle~\cite{muniesa}.}
+\end{tabularx}
+\end{table}
+
+% ================================================================ III
+\section{Research and State of the Art}\label{sec:sota}
+Table~\ref{tab:sota} sums up the literature, patents, standards and industrial practice. Probes, ESP32 boards and MQTT are proven (TRL~9); DO forecasting and pellet vision sit around TRL~4 to 6 (our estimate).
+
+\begin{table*}[!t]
+\caption{State of the Art}\label{tab:sota}
+\centering\tfont
+\begin{tabularx}{\textwidth}{@{}P{0.09\textwidth}P{0.58\textwidth}L@{}}
+\toprule
+Source & What exists & What it leaves open for N1\\\midrule
+Literature & DO forecast that flagged a drop about 5\,h ahead in shrimp ponds~\cite{csiro}; sensor faults told apart from water events~\cite{leigh}; one-class SVM best of five anomaly detectors, and labels made from thresholds inflate scores~\cite{nahari}; YOLO finds uneaten pellets~\cite{hu}; feeding intensity classified from video and sound on 27,000 labelled clips~\cite{avffia}; feed set from measured intensity~\cite{huang,atoum} & Closed-loop feeding by vision is still an open problem~\cite{zhang}; no work joins it with DO forecasting for a nursery tank\\
+Patents & \Otwo{} controlled by threshold~\cite{pentair}; a camera at the outlet sets the feed~\cite{reeldata}; sonar measures feed loss~\cite{sonar} & They react at a limit or after the loss\\
+Standards & Optical DO probes, ISO 17289~\cite{iso17289}; MQTT, ISO/IEC 20922~\cite{mqtt}; enclosure protection, IEC 60529~\cite{iec60529} & Used as design constraints\\
+Practice & DO monitors with alarm relays, 2,329.72\,USD per channel~\cite{oxyguard}; appetite predicted 5\,min ahead in sea pens~\cite{aquabyte}; camera feeders cut feed costs by 10 to 20\pct{}~\cite{umitron} & Imported, priced per channel, built for sea cages\\\bottomrule
+\end{tabularx}
+\end{table*}
+
+\textbf{Gap.} Placed on two axes, react or predict and alert or act, existing work fills three corners. Nothing forecasts oxygen for a nursery tank \emph{and} acts on each meal while staying safe without software. That corner is the target of this project.
+
+% ================================================================ IV
+\section{Solution Exploration and Comparative Analysis}\label{sec:compare}
+We explored three approaches of rising ambition, each built against the bottlenecks of Table~\ref{tab:bottlenecks}. \textbf{A, DO monitor} (the datum): a probe and an alarm relay, a siren past a DO limit (B1); proven, but it reacts late, at 2,330\,USD a probe~\cite{oxyguard}. \textbf{B, IoT alarms}: low-cost probes, an ESP32, MQTT and phone alerts with a history (B1, B4), for 150 to 325\,USD (our estimate); it still reacts at a limit and leaves feeding blind. \textbf{C, connected tank}: it forecasts \Otwo{} and regulates on site behind wired fail-safes (B1, B5), judges each meal by camera (B2, B3, B6) and keeps one database (B4), for about 1,680\,USD of priced parts plus a server; it has more to prove.
+
+\begin{table}[!t]
+\caption{Weighted Pugh Matrix~\cite{deweck}}\label{tab:pugh}
+\centering\tfont
+\begin{tabularx}{\columnwidth}{@{}L>{\raggedleft\arraybackslash}p{0.13\columnwidth}ccc@{}}
+\toprule
+Criterion & Weight & A & B & C\\\midrule
+Early warning (B1, B5) & 37.5\pct & 3 & 3 & 5\\
+Feeding control (B3) & 25\pct & 1 & 1 & 5\\
+Fish statistics (B2, B6) & 25\pct & 1 & 1 & 5\\
+Cost & 12.5\pct & 1 & 5 & 3\\\midrule
+\textbf{Weighted score / 5} & 100\pct & 1.75 & 2.25 & \textbf{4.75}\\\bottomrule
+\multicolumn{5}{@{}p{\columnwidth}@{}}{\scriptsize Scores: 5 predicts or acts, 3 alarms at a limit, 1 none; cost 5 under 500\,USD, 3 under 2,000\,USD, 1 above.}
+\end{tabularx}
+\end{table}
+
+\textbf{Selected: C}, with 4.75 out of 5 (Table~\ref{tab:pugh}). It leads on the three criteria worth 87.5\pct{} of the weight and is the only option with feeding control and fish statistics. \textbf{Robustness:} scaling the other weights in proportion, C stays first as long as cost weighs less than 61\pct{} of the total, so the choice does not hinge on the weights. \textbf{Trade-offs} are handled by the method: more to prove, so a fishless test and shadow mode come first (Section~\ref{sec:validation}); a server failure, so the node regulates alone and the gateway keeps an SMS backup. Within approach C, each technical choice was compared in the same way (Table~\ref{tab:decisions}).
+
+\begin{table*}[!t]
+\caption{Design Decisions Inside Approach C}\label{tab:decisions}
+\centering\tfont
+\begin{tabularx}{\textwidth}{@{}P{0.1\textwidth}P{0.25\textwidth}L@{}}
+\toprule
+Decision & Options compared & Chosen, and why\\\midrule
+Safety & Server control; node regulation; node regulation plus wired fail-safes & \textbf{Node plus fail-safes.} Software can only add safety: a normally open \Otwo{} valve opens on power loss, as farms already do~\cite{ebeling}\\
+Messaging & HTTP polling; MQTT; LoRaWAN & \textbf{MQTT over Wi-Fi}~\cite{mqtt}: one broker for node, camera and server, QoS 1, and the Last Will reveals a silent node. LoRaWAN kept for scattered outdoor tanks\\
+Vision board & Jetson Nano 4\,GB; Raspberry Pi 5 8\,GB; Jetson Orin Nano & \textbf{Raspberry Pi 5.} YOLO26n infers in 67\,ms and YOLO26s in 173\,ms per 640\,px image~\cite{ultralytics}, enough for one decision per feeder pulse. The original Jetson Nano stops at JetPack 4.6 (Ubuntu 18.04); the Orin Nano is kept for heavier MVP models\\
+Feeding response & Frame differencing; optical flow; fish tracking; clip classifier & \textbf{Clip classifier}: it learns the labelled feeding intensity directly~\cite{avffia}. Two variants are compared (Section~\ref{sec:poc}); frame differencing stays as the fallback\\
+DO forecast & Persistence; linear trend; gradient boosting; LSTM & \textbf{Gradient boosting}, one model per horizon, trained on open pond data; the linear trend stays as fallback. Any model must beat persistence and ``same time yesterday''~\cite{csiro}\\
+Server & Laptop; mini-PC on site; cloud VPS & \textbf{Laptop} for the PoC. For the MVP, a mini-PC on site or a VPS (19.99\,EUR a month~\cite{hetzner}), chosen with the farm\\\bottomrule
+\end{tabularx}
+\end{table*}
+
+% ================================================================ V
+\section{Solution Development: the TO-BE Process}\label{sec:tobe}
+Fig.~\ref{fig:arch} shows the TO-BE system: readings go up, confirmed commands come down, and every message passes through one MQTT broker. The node, the camera unit and the server never talk directly, so each part can fail or restart without taking the others down.
+
+% Fig. 1, drawn on a 700 x 294 grid (y grows downward), 1 unit = 0.254 mm.
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[x=0.254mm,y=-0.254mm,font=\sffamily\fontsize{7.4}{8.8}\selectfont,
+  t/.style={anchor=base west,inner sep=0pt},
+  h/.style={anchor=base west,inner sep=0pt,font=\sffamily\bfseries\fontsize{8.2}{9.5}\selectfont},
+  lab/.style={anchor=base west,inner sep=0pt,font=\sffamily\fontsize{6.2}{7}\selectfont,text=black!70},
+  box/.style={draw=black!80,line width=0.8pt,rounded corners=1.5mm,fill=white},
+  plan/.style={box,dash pattern=on 3.5pt off 2pt},
+  conn/.style={draw=black!65,line width=0.85pt,{Stealth[length=4pt]}-{Stealth[length=4pt]}},
+  conn1/.style={draw=black!65,line width=0.85pt,-{Stealth[length=4pt]}},
+  badge/.style={fill=black!75,rounded corners=0.7mm,text=white,inner sep=0pt,minimum width=22*0.254mm,
+                minimum height=14*0.254mm,font=\sffamily\bfseries\fontsize{6}{7}\selectfont}]
+  \node[lab,font=\sffamily\bfseries\fontsize{6.2}{7}\selectfont] at (8,11) {TANK N1 \textperiodcentered{} EDGE};
+  \node[lab,font=\sffamily\bfseries\fontsize{6.2}{7}\selectfont] at (290,11) {GATEWAY};
+  \node[lab,font=\sffamily\bfseries\fontsize{6.2}{7}\selectfont] at (474,11) {SERVER AND STAFF};
+  \draw[conn] (222,62) -- (256,62) -- (256,116) -- (288,116);
+  \draw[conn] (222,226) -- (256,226) -- (256,152) -- (288,152);
+  \draw[conn] (430,124) -- (472,124);
+  \draw[conn1,dash pattern=on 3pt off 2pt] (360,174) -- (360,198);
+  \draw[conn] (526,154) -- (526,174);
+  \draw[conn1] (640,154) -- (640,174);
+  \node[lab] at (226,55) {Wi-Fi \textperiodcentered{} MQTT};
+  \node[lab] at (226,219) {MQTT};
+  \node[lab] at (433,117) {Ethernet};
+  \node[lab] at (531,168) {HTTP};
+  \node[lab] at (645,168) {alerts};
+  \draw[box] (8,20) rectangle (222,110);
+  \node[h] at (18,40) {Tank node \textperiodcentered{} ESP32-S3};
+  \node[t] at (18,57) {reads DO, \textdegree C and pH every 60\,s};
+  \node[t] at (18,71) {regulates air, then \Otwo, and heat};
+  \node[t] at (18,85) {drives the feeder pulse by pulse};
+  \node[t] at (18,99) {refuses unsafe commands};
+  \draw[plan] (8,122) rectangle (222,178);
+  \node[h] at (18,141) {Wired fail-safes, no software};
+  \node[t] at (18,157) {normally open emergency \Otwo{} valve};
+  \node[t] at (18,171) {thermal cut-out \textperiodcentered{} float \textperiodcentered{} watchdog};
+  \draw[plan] (8,190) rectangle (222,266);
+  \node[h] at (18,212) {Camera unit \textperiodcentered{} Raspberry Pi 5};
+  \node[t] at (18,228) {feeding-intensity model per pulse};
+  \node[t] at (18,242) {gives activity 0 to 1 and stop};
+  \node[t] at (18,256) {pellet counter, YOLO (planned)};
+  \draw[draw=black,line width=1.1pt,rounded corners=1.5mm,fill=black!8] (290,94) rectangle (430,174);
+  \node[h] at (300,116) {Broker \textperiodcentered{} Pi B};
+  \node[t] at (300,133) {Mosquitto, MQTT};
+  \node[t] at (300,147) {topics hatchery/n1/\dots};
+  \node[t] at (300,161) {Last Will: node offline};
+  \draw[plan] (290,200) rectangle (430,246);
+  \node[h] at (300,219) {SMS + siren (MVP)};
+  \node[t] at (300,235) {if the server is down};
+  \draw[box] (474,20) rectangle (692,154);
+  \node[h] at (484,40) {Server \textperiodcentered{} laptop in the PoC};
+  \node[t] at (484,58) {one database per batch};
+  \node[t] at (484,72) {limits, alerts, escalation (3 min)};
+  \node[t] at (484,86) {DO and \textdegree C forecast, 6\,h ahead};
+  \node[t] at (484,100) {feeding gate and meals};
+  \node[t] at (484,114) {two-step commands};
+  \node[t] at (484,128) {node and broker supervision};
+  \node[t] at (484,142) {HTTP API, Telegram bot};
+  \draw[box] (474,176) rectangle (578,248);
+  \node[h] at (484,196) {Staff app};
+  \node[t] at (484,212) {Flutter};
+  \node[t] at (484,226) {live \textperiodcentered{} feeding};
+  \node[t] at (484,239) {forecast \textperiodcentered{} alerts};
+  \draw[box] (588,176) rectangle (692,248);
+  \node[h] at (598,196) {Telegram};
+  \node[t] at (598,212) {alerts to staff};
+  \node[t] at (598,226) {escalation if not};
+  \node[t] at (598,239) {acknowledged};
+  \foreach \x/\y/\b in {181/20/B1,206/20/B5,156/190/B2,181/190/B3,206/190/B6,601/20/B1,626/20/B3,651/20/B4,676/20/B5}
+    \node[badge] at (\x,\y) {\b};
+  \draw[black!80,line width=0.9pt] (8,282) -- (34,282);
+  \node[lab,font=\sffamily\fontsize{6.6}{8}\selectfont] at (40,285.5) {running in the PoC};
+  \draw[black!80,line width=0.9pt,dash pattern=on 3.5pt off 2pt] (150,282) -- (176,282);
+  \node[lab,font=\sffamily\fontsize{6.6}{8}\selectfont] at (182,285.5) {designed, simulated or planned};
+  \node[badge] at (363,282) {Bn};
+  \node[lab,font=\sffamily\fontsize{6.6}{8}\selectfont] at (380,285.5) {bottleneck of Table~\ref{tab:bottlenecks} removed by this part};
+\end{tikzpicture}
+\caption{TO-BE architecture of tank N1. MQTT topics: telemetry, status and info (node), cmd and ack (commands), meal (node) and vision (camera), all under hatchery/n1/.}\label{fig:arch}
+\end{figure*}
+
+The process runs in five steps:
+\begin{enumerate}
+\item \textbf{Measure and protect, every 60\,s.} The node reads DO, temperature and pH, checks each value (out of range, frozen, missing), regulates DO (air boost first, then oxygen) and temperature with hysteresis, and publishes its readings. If the node fails, the wired fail-safes take over.
+\item \textbf{Watch and forecast.} The server stores every reading in one history per batch, compares it with warning and critical limits, and forecasts DO and temperature 6\,h ahead in 10-min steps. Severity is time: DO at 89\pct{} falling 1\pct{} a minute, with a critical limit at 60\pct, leaves about 29\,min, and the alert says so.
+\item \textbf{Escalate.} Alerts reach the app and Telegram. A critical alert nobody acknowledges within 3\,min escalates; an alert clears after 10\,min back in range. Silence from the node for 3\,min, or the loss of the broker, raises its own alert.
+\item \textbf{Feed by appetite.} Before each meal the feeding gate allows, reduces or suspends it from the state of the water (DO, active critical alerts, forecast). During the meal the feeder gives pulses up to a cap; the camera scores each pulse and says stop when the fish stop eating. The grams given at that moment are the meal's appetite, and a drop in appetite alerts the biologist.
+\item \textbf{Act through people.} An operator prepares a command in the app, reads the server's summary and confirms within 60\,s. The node executes it within its bounds or refuses it, answers within 10\,s, and returns to its own regulation when the command expires.
+\end{enumerate}
+
+Two rules frame the design. \textbf{Software can only add safety:} a normally open emergency oxygen valve, a thermal cut-out, a low-level float switch and a hardware watchdog protect the fish without any code~\cite{ebeling}. \textbf{Nothing is applied to fish before it is proven:} in the PoC, decisions are computed and logged (shadow mode), and the camera's stop is recorded but not applied. \textbf{Technologies:} ESP32-S3 with the Arduino core (PlatformIO); a Mosquitto broker on a Raspberry Pi (Pi B); a Python server (FastAPI, SQLite, paho-mqtt) with a Telegram bot; a Flutter staff app; PyTorch for training and ONNX Runtime on a Raspberry Pi 5 for vision.
+
+% ================================================================ VI
+\section{Proof of Concept}\label{sec:poc}
+The PoC implements the TO-BE chain on a bench, with a simulated tank where the hardware is not yet installed. Table~\ref{tab:poc} states what runs and what does not.
+
+\begin{table*}[!t]
+\caption{State of the PoC on 1 December 2026}\label{tab:poc}
+\centering\tfont
+\begin{tabularx}{\textwidth}{@{}P{0.11\textwidth}LP{0.2\textwidth}@{}}
+\toprule
+Part & What is implemented & State\\\midrule
+Broker (Pi B) & Mosquitto; all topics under hatchery/n1/; the node's Last Will & Running\\
+Server, v2 & Ingest; limits and alerts with escalation; supervision of the node and of its own broker link; 6\,h forecast; feeding gate and meals in shadow mode; two-step commands; HTTP API; Telegram & Running; 73 tests pass\\
+Simulated tank & Plays the node and the camera, with scenarios: oxygen drop, heat, low appetite, refused commands, camera down & Running\\
+Staff app & Flutter: Live, Feeding and Forecast tabs, alerts with acknowledgment; viewer and operator roles & Runs on a phone with the server\\
+Tank node & Firmware v1 for the ESP32-S3: 60\,s cycle, value checks, valve hard cap of 600\,s, stale and repeated commands refused, 10\,s watchdog, relays off at boot. Bench prototype with a DHT22 sensor and a servo standing in for a valve, publishing to Pi B over Wi-Fi & Prototype; version 2 commands and real probes to add\\
+Probes, actuators & Optical DO, pH, \Otwo{} valves, heater and feeder: chosen and priced & To order before Phase 3\\
+Vision & Feeding-intensity classifier trained on AV-FFIA, exported for the Pi 5 & Trained; 78.3\pct{} on new sessions\\
+Forecast & Linear trend on the last 60\,min with a 95\pct{} prediction interval; gradient boosting models for 30\,min to 6\,h, trained on pond data & Trend running; models trained, to plug in\\\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Vision Pipeline}
+With no camera on N1 yet, we train on AV-FFIA~\cite{avffia}: public clips of a marine fish (spotted knifejaw, about 150\,g) in a 3\,m recirculating tank, filmed from a tripod about 2\,m high and labelled none, weak, medium or strong feeding. Our copy holds 7,104 clips of 2\,s from 40 sessions over 4 days (none 1,181; weak 2,143; medium 1,775; strong 2,005). We balance the labels at about 1,190 clips each, keep 16 frames per clip at 112\,$\times$\,112\,px, and split by session (70, 15 and 15\pct) so that test clips come from sessions the model never saw. Two models are compared: MobileNetV3~\cite{mobilenetv3} applied to each frame, then pooled into appearance and frame-to-frame change, and R(2+1)D-18~\cite{r2plus1d}, a 3D network pretrained on human action videos. Training runs on an RTX 5070 laptop GPU with mixed precision and early stopping on validation accuracy. The chosen model is exported to ONNX and runs on the Pi 5 with ONNX Runtime, without PyTorch; in our test run the export matched PyTorch's probabilities to within $1.2\times10^{-7}$. For each feeder pulse the unit publishes an activity score, the expected level from 0 to 1, and a stop flag, raised when none and weak together pass 50\pct.
+
+\subsection{Oxygen Forecast}
+Until tank data exists, the server projects a linear trend of the last 60\,min (minute means, 95\pct{} prediction interval, clamped at zero) 6\,h ahead in 10-min steps, and reports when it first crosses the critical limit. The team's model replaces it through a plug-in interface. We trained it on the open IoT fish pond dataset~\cite{udanor}: DO, temperature and pH every few seconds in catfish ponds over 65 to 134 days. Readings outside physical limits are removed, the rest are reduced to 5-min medians, which drop single spikes, and gaps up to 30\,min are filled. One gradient boosting model per horizon (30\,min, 1\,h, 3\,h, 6\,h) predicts the change in DO from the past only: recent values and trend, temperature, pH and hour of day. Each pond's first 75\pct{} of time trains it and its last 25\pct{} tests it.
+
+\subsection{Demonstration}
+In the pitch, the simulated tank plays an oxygen drop: the app shows the forecast, the alert with its time left, the escalation and the suspended meal. AV-FFIA clips played on the Pi 5, from strong to none, show the activity falling and the stop rising.
+
+% ================================================================ VII
+\section{Validation}\label{sec:validation}
+Validation follows three stages, each passed before the next: (1)~bench and fishless tank, with injected faults, measured latency and SMS alerts within 2\,min; (2)~shadow mode on N1, with commands blocked, decisions reviewed with the biologist, at most one false alarm a week and 8 pellets out of 10 found; (3)~closed loop after the biologist's sign-off. The PoC is in stage 1. Table~\ref{tab:checks} lists the checks run so far; end-to-end tests run a real Mosquitto broker, the server and the simulated node together.
+
+\begin{table}[!t]
+\caption{Checks of the PoC, Stage 1}\label{tab:checks}
+\centering\tfont
+\begin{tabularx}{\columnwidth}{@{}LP{0.24\columnwidth}P{0.22\columnwidth}@{}}
+\toprule
+Check & Method & Result\\\midrule
+Readings stored; an alert opens, is acknowledged, then clears & End-to-end test & Pass\\
+Bounded commands: overrides end by themselves, refusals return the node's reason, viewers cannot command & End-to-end test & Pass\\
+Meal in shadow mode: camera stop near 10\,g, feeder on to the 20\,g cap, appetite recorded & End-to-end test & Pass\\
+Silent node: shown offline, alert raised & End-to-end test & Pass\\
+Broker stopped (Mosquitto shut down) & End-to-end test; node state in the app & ``No link to the broker'' in under 1\,s\\
+Broker frozen, as with a pulled cable & Same; keepalive of 15\,s & Detected in 30.4\,s; online again when back\\
+Alert, feeding, forecast and API rules & 71 unit tests & Pass\\
+Staff app: static analysis; real server answers read in all five node states & Dart analyzer, Flutter 3.29 and stable & 0 errors\\
+Node firmware v1: clean build; 60\,s cycle keeps time; pH pipeline & ESP32-S3 build, all warnings; PC tests & Pass, no drift\\\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!t]
+\caption{Vision Results on Test Sessions Never Seen in Training (718 Clips)}\label{tab:vision}
+\centering\tfont
+\begin{tabularx}{\columnwidth}{@{}LCCCC@{}}
+\toprule
+Model & Test acc. & Stop prec. & Stop recall & Pi 5 time per clip$^{*}$\\\midrule
+\textbf{MobileNetV3 (kept)} & \textbf{78.3\pct} & \textbf{81.5\pct} & \textbf{96.6\pct} & \PiTimeFrames\\
+R(2+1)D-18 & 73.0\pct & 76.7\pct & 92.0\pct & \PiTimeRtwoD\\\bottomrule
+\multicolumn{5}{@{}p{\columnwidth}@{}}{\scriptsize MobileNetV3 runs per frame, then pools; R(2+1)D-18 is a 3D network. Stop means none or weak. Chance level for four balanced labels: 25\pct. $^{*}$Estimates, not yet measured.}
+\end{tabularx}
+\end{table}
+
+\textbf{Reading the vision results} (Table~\ref{tab:vision}). The light model wins on every measure and trains four times faster, so it is kept. It never misses ``none'' (143 of 143) and catches 96.6\pct{} of real stops, so overfeeding is rare. Its main error reads 63 of 191 ``medium'' clips as ``weak'', which ends a meal slightly early and wastes no feed. The 3D model also read 13 ``none'' clips as ``strong'', the costly error that keeps feeding full fish. Both models score far higher on training clips (94\pct{} and 96\pct) than on new sessions, so more varied data, ideally from N1 itself, is the next gain.
+
+\begin{table}[!t]
+\caption{DO Forecast on the Last 25\,\% of Each Pond (About 26,000 Points per Horizon)}\label{tab:forecast}
+\centering\tfont
+\begin{tabularx}{\columnwidth}{@{}lCCCCC@{}}
+\toprule
+Horizon & Persist. MAE & Trend MAE & Model MAE & Gain & Low-DO R / P\\\midrule
+30 min & 0.94 & 1.16 & \textbf{0.84} & \textbf{10.5\pct} & 94 / 93\pct\\
+1\,h & 1.08 & 1.60 & \textbf{0.99} & \textbf{8.1\pct} & 92 / 92\pct\\
+3\,h & 1.34 & 2.91 & 1.34 & 0\pct & 87 / 91\pct\\
+6\,h & 1.62 & 4.24 & 1.63 & 0\pct & 82 / 88\pct\\\bottomrule
+\multicolumn{6}{@{}p{\columnwidth}@{}}{\scriptsize MAE: mean absolute error, in mg/L. Gain: model vs persistence. Low DO: below 5\,mg/L at the horizon; R/P: recall and precision of the model on low-DO moments.}
+\end{tabularx}
+\end{table}
+
+\textbf{What the forecast shows} (Table~\ref{tab:forecast}). The model beats every baseline up to 1\,h and gives fewer false low-DO alarms at all horizons. Beyond 1\,h it is no better than ``DO stays the same'' on this data, and ``same time yesterday'' is worse at every horizon (1.9\,mg/L), so these ponds show little daily rhythm. The linear trend, our current fallback, is the worst method here, because the pond sensors are noisy and a line extends the noise; on the server it will be replaced by the model. The 6\,h horizon is therefore not reached yet: these are freshwater catfish ponds with half of the readings missing, and N1's own logs are needed to train and test the longer horizons.
+
+\textbf{Not validated yet:} the real probes and actuators, the delivery time of Telegram and SMS alerts, the measured time per clip of the vision models on the Pi 5, the forecast on N1 data and beyond 1\,h, pellet detection, and anything involving live fish. These are the checks of stages 1 and 2 still ahead.
+
+% ================================================================ VIII
+\section{Impact Assessment}\label{sec:impact}
+Impact is estimated from sourced inputs and will be measured at the MVP. Table~\ref{tab:impact} gives each indicator with its AS-IS and TO-BE values and how it was obtained. The juvenile price is the Greek average of 2020 (366 million juveniles for 73.2 million EUR)~\cite{hapo}.
+
+\begin{table*}[!t]
+\caption{Expected Impact}\label{tab:impact}
+\centering\tfont
+\begin{tabularx}{\textwidth}{@{}P{0.16\textwidth}P{0.16\textwidth}P{0.27\textwidth}L@{}}
+\toprule
+Indicator & AS-IS & TO-BE & Basis\\\midrule
+\multicolumn{4}{@{}l}{\textit{Technical}}\\
+Water readings a day & At most 12 & 1,440, 120 times more & Rounds every 2\,h~\cite{interview}; one reading every 60\,s\\
+Worst delay to notice a DO drop & Up to 120\,min & About 1\,min, plus alert delivery & Reading interval; alert delivery measured at the MVP\\
+Warning before the critical limit & None & Time left shown; forecast tested to 1\,h, 6\,h planned & Section~\ref{sec:tobe}; about 5\,h reached in shrimp ponds~\cite{csiro}\\
+Loss of monitoring noticed & No monitoring between rounds & Under 1\,s if the broker stops; 30.4\,s if the link is cut & Measured, Table~\ref{tab:checks}\\\midrule
+\multicolumn{4}{@{}l}{\textit{Economic}}\\
+Fish value in one nursery tank & Exposed to one \Otwo{} failure & Protected by forecast, fail-safes and alerts & 10 to 25\,\m{} $\times$ 20\,kg/\m{} = 200 to 500\,kg of 2 to 3\,g fish~\cite{faosparus}, i.e.\ 67,000 to 250,000 juveniles; at 0.20\,EUR each~\cite{hapo}, about 13,000 to 50,000\,EUR\\
+Production cost & Feed is 57 to 59\pct{} of it~\cite{hapo} & 6 to 12\pct{} lower if feed falls by 10 to 20\pct{} as with camera feeders~\cite{umitron} & Greek grow-out cost structure, 2020; the nursery's own share to be measured with the farm at the MVP\\
+System cost & 2,329.72\,USD per commercial DO channel~\cite{oxyguard} & About 1,680\,USD of priced parts, plus 19.99\,EUR a month~\cite{hetzner} & Our bill of materials; the commercial channel has no forecast and no feeding control\\\midrule
+\multicolumn{4}{@{}l}{\textit{Environmental and operational}}\\
+Nutrients from uneaten feed & Unknown; leftovers unchecked & Avoided at the source: about 90\,g of nitrogen and 16\,g of phosphorus per kg of feed not wasted & Nursery feed for 1 to 3\,g fish: 56\pct{} protein, 1.6\pct{} phosphorus~\cite{affris}; nitrogen = protein / 6.25\\
+Pure oxygen & Set by hand & Used only when air is not enough & The node tries the air boost first\\
+Manual readings & About 360 a month & Replaced by automatic readings; rounds focus on alerts & Rounds every 2\,h~\cite{interview}; staff time saved to be measured with the farm at the MVP\\\bottomrule
+\end{tabularx}
+\end{table*}
+
+One avoided oxygen failure in one tank saves 13,000 to 50,000\,EUR of juveniles, while the priced parts of the system cost about 1,680\,USD. The feeding gain repeats with every meal, and each kilogram of feed not wasted keeps its nitrogen and phosphorus out of the water.
+
+% ================================================================ IX
+\section{Conclusion and Road to the MVP}
+The PoC shows that the TO-BE chain works end to end on a bench. Readings flow through one broker. The server forecasts, alerts, escalates and gates meals. Staff act only through confirmed commands, and the system says so when it loses its own link. Before Phase 3 we will: (1)~give the node the version 2 commands, then order and install the real probes and actuators on the fishless test tank; (2)~complete the vision results and train a pellet detector on our own images; (3)~plug the forecast models into the server and retrain them on N1 logs, to reach 6\,h ahead; (4)~add SMS and the siren on the gateway; (5)~run shadow mode on N1 with the biologist, then close the loop after sign-off; (6)~publish the user manual and the GitHub repository. The farm will provide the setpoints and alert limits by batch age, the feeding table, and the volume and density of N1.
+
+% ================================================================ references
+\begin{thebibliography}{99}
+\bibitem{mispeces} Mis Peces, ``Tunisia's aquaculture expansion projected to reach 35,000 tonnes by 2030,'' 2025, citing USDA FAS data.
+\bibitem{faosparus} FAO, ``Cultured Aquatic Species Information Programme: \emph{Sparus aurata}.''
+\bibitem{salmonbiz} Salmon Business, ``Explosion kills 200,000 juvenile fish after oxygen supply malfunctions,'' Aug. 8, 2024.
+\bibitem{muniesa} A. Muniesa \emph{et al.}, \emph{Transboundary and Emerging Diseases}, 2020.
+\bibitem{interview} Aquaculture Tunisienne, interview with the nursery staff, Oct. 13, 2026.
+\bibitem{faolabrax} FAO, ``Cultured Aquatic Species Information Programme: \emph{Dicentrarchus labrax},'' 2009.
+\bibitem{csiro} CSIRO, ``Dissolved oxygen forecasting and anomaly alarms in shrimp ponds,'' arXiv:2205.06359, 2022.
+\bibitem{leigh} C. Leigh \emph{et al.}, ``A framework for automated anomaly detection in high frequency water-quality data from in situ sensors,'' arXiv:1810.13076, 2019.
+\bibitem{nahari} Nahari \emph{et al.}, ``Definitional label leakage in aquaculture water-quality data,'' \emph{Int. J. Adv. Comput. Sci. Appl.}, vol.~17, no.~8, 2026.
+\bibitem{hu} X. Hu \emph{et al.}, ``Real-time detection of uneaten feed pellets in underwater images for aquaculture using an improved YOLO-V4 network,'' \emph{Comput. Electron. Agric.}, 2021.
+\bibitem{avffia} M. Cui \emph{et al.}, ``Multimodal fish feeding intensity assessment in aquaculture,'' arXiv:2309.05058; AV-FFIA dataset, Zenodo, record 11059975.
+\bibitem{huang} H. Huang \emph{et al.}, \emph{Int. J. Agric. Biol. Eng.}, vol.~19, no.~2, 2026.
+\bibitem{atoum} Y. Atoum \emph{et al.}, ``Automatic feeding control for dense aquaculture fish tanks,'' \emph{IEEE Signal Process. Lett.}, vol.~22, 2015.
+\bibitem{zhang} S. Zhang \emph{et al.}, ``Review of fish feeding behaviour analysis,'' arXiv:2502.15311, 2025.
+\bibitem{pentair} Pentair, U.S. Patent 10\,219\,491 B2, 2019.
+\bibitem{reeldata} ReelData, U.S. Patent 11\,864\,537 B2, 2024.
+\bibitem{sonar} U.S. Patent 6\,317\,385 B1, 2001.
+\bibitem{iso17289} \emph{Water Quality: Determination of Dissolved Oxygen, Optical Sensor Method}, ISO 17289:2014.
+\bibitem{mqtt} \emph{Information Technology: Message Queuing Telemetry Transport (MQTT) v3.1.1}, ISO/IEC 20922:2016.
+\bibitem{iec60529} \emph{Degrees of Protection Provided by Enclosures (IP Code)}, IEC 60529.
+\bibitem{oxyguard} OxyGuard, ``Atlantic DO monitor with alarm relay,'' Pacific system catalogue, price consulted Oct. 2026.
+\bibitem{aquabyte} Aquabyte, ``Feeding,'' product page, accessed 2026.
+\bibitem{umitron} SeafoodSource, ``Japanese IoT firms pour into aquaculture'' (UMITRON CELL).
+\bibitem{deweck} O. L. de Weck, ``Concept selection with the Pugh matrix,'' MIT 16.842, 2015.
+\bibitem{ebeling} J. Ebeling and M. Hightower, ``Backup oxygen and power systems,'' Global Seafood Alliance, 2010.
+\bibitem{ultralytics} Ultralytics, ``Raspberry Pi guide: YOLO26 benchmarks on a Raspberry Pi 5 (NCNN, 640 px),'' accessed Dec. 2026.
+\bibitem{hetzner} Findstack, ``Hetzner Cloud pricing: CPX22, 2 vCPU, 4 GB,'' 2026.
+\bibitem{mobilenetv3} A. Howard \emph{et al.}, ``Searching for MobileNetV3,'' in \emph{Proc. IEEE/CVF Int. Conf. Comput. Vis. (ICCV)}, 2019.
+\bibitem{r2plus1d} D. Tran \emph{et al.}, ``A closer look at spatiotemporal convolutions for action recognition,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2018.
+\bibitem{udanor} C. Udanor \emph{et al.}, ``An internet of things labelled dataset for aquaponics fish pond water quality monitoring system,'' \emph{Data in Brief}, 2022.
+\bibitem{hapo} Hellenic Aquaculture Producers Organization (HAPO), ``Aquaculture in Greece,'' Annual Report, 2021.
+\bibitem{affris} FAO AFFRIS, ``Gilthead seabream: Table 5, sequence of feeds and their proximate composition.''
+\end{thebibliography}
+
+\end{document}
