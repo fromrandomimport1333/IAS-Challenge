@@ -14,6 +14,7 @@
 \usepackage{cite}
 \usepackage{array,tabularx,booktabs}
 \usepackage{xcolor}
+\usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta}
 \usepackage[hidelinks]{hyperref}
@@ -227,7 +228,7 @@ Two rules frame the design. \textbf{Software can only add safety:} a normally op
 
 % ================================================================ VI
 \section{Proof of Concept}\label{sec:poc}
-The PoC implements the TO-BE chain on a bench, with a simulated tank where the hardware is not yet installed. Table~\ref{tab:poc} states what runs and what does not.
+The PoC implements the TO-BE chain on a bench, with a simulated tank where the hardware is not yet installed. Table~\ref{tab:poc} states what runs and what does not, and Fig.~\ref{fig:app} shows the staff app running against it.
 
 \begin{table*}[!t]
 \caption{State of the PoC on 1 December 2026}\label{tab:poc}
@@ -245,6 +246,12 @@ Vision & Feeding-intensity classifier trained on AV-FFIA, exported for the Pi 5 
 Forecast & Linear trend on the last 15\,min with a 95\pct{} prediction interval; gradient boosting models for 30\,min to 6\,h, trained on pond data & Trend running; models run as a server plug-in once the weights are installed\\\bottomrule
 \end{tabularx}
 \end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.86\textwidth]{../assets/app-screens.jpg}
+\caption{The staff app on a phone, connected to the PoC server with the simulated tank (screenshots, 1 December 2026). From left: Live tab, node online and readings within limits; Feeding tab, a meal where the camera said stop at pulse 17 (34\,g), recorded only in shadow mode; Forecast tab, DO with its likely range and the time left before the warning limit; Alerts, a critical ``Node offline'' raised from the node's Last Will, to acknowledge.}\label{fig:app}
+\end{figure*}
 
 \subsection{Vision Pipeline}
 With no camera on N1 yet, we train on AV-FFIA~\cite{avffia}: public clips of a marine fish (spotted knifejaw, about 150\,g) in a 3\,m recirculating tank, filmed from a tripod about 2\,m high and labelled none, weak, medium or strong feeding. Our copy holds 7,104 clips of 2\,s from 40 sessions over 4 days (none 1,181; weak 2,143; medium 1,775; strong 2,005). We balance the labels at about 1,190 clips each, keep 16 frames per clip at 112\,$\times$\,112\,px, and split by session (70, 15 and 15\pct) so that test clips come from sessions the model never saw. Two models are compared: MobileNetV3~\cite{mobilenetv3} applied to each frame, then pooled into appearance and frame-to-frame change, and R(2+1)D-18~\cite{r2plus1d}, a 3D network pretrained on human action videos. Training runs on an RTX 5070 laptop GPU with mixed precision and early stopping on validation accuracy. The chosen model is exported to ONNX and runs on the Pi 5 with ONNX Runtime, without PyTorch; in our test run the export matched PyTorch's probabilities to within $1.2\times10^{-7}$. For each feeder pulse the unit publishes an activity score, the expected level from 0 to 1, and a stop flag, raised when none and weak together pass 50\pct.
