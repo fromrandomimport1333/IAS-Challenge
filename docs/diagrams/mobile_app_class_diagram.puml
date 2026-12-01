@@ -1,0 +1,133 @@
+@startuml mobile_app_class_diagram
+' Class diagram of the staff mobile application (connected nursery tank)
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Inter
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam nodesep 75
+skinparam ranksep 70
+skinparam roundCorner 6
+skinparam class {
+  BackgroundColor #FBF9FE
+  BorderColor #7A5AA6
+  HeaderBackgroundColor #E9E1F7
+  ArrowColor #4A4A4A
+  ArrowFontSize 12
+  ArrowFontColor #333333
+}
+hide circle
+hide empty members
+
+abstract class StaffMember {
+  name : String
+  email : String
+  access : String
+  --
+  login(email, password) : bool
+  logout()
+  viewDashboard(t : Tank)
+  acknowledge(a : Alert)
+}
+
+class Technician {
+  sendCommand(c : Command)
+  setMaintenanceMode(t : Tank)
+  recordCause(i : Incident)
+}
+
+class Manager {
+  registerBatch(b : Batch)
+}
+
+class Biologist {
+  setProfile(p : AgeProfile)
+  validateMeal(m : Meal)
+  approveClosedLoop(t : Tank)
+}
+
+class Tank {
+  id : String
+  name : String
+  mode : String
+  status : String
+}
+
+class Reading {
+  quantity : String
+  value : float
+  unit : String
+  timestamp : DateTime
+}
+
+class Forecast {
+  quantity : String
+  horizonHours : int
+  value : float
+  minutesToCritical : float
+}
+
+class Batch {
+  species : String
+  hatchingDate : Date
+  headcount : int
+  meanWeight : float
+  --
+  ageDays() : int
+}
+
+class AgeProfile {
+  fromDay : int
+  toDay : int
+  doLow : float
+  doHigh : float
+  tempLow : float
+  tempHigh : float
+}
+
+class Meal {
+  plannedTime : DateTime
+  deliveredQty : float
+  stoppedByVision : bool
+  validated : bool
+}
+
+class Incident {
+  start : DateTime
+  type : String
+  severity : String
+  realCause : String
+}
+
+class Alert {
+  level : String
+  message : String
+  sentAt : DateTime
+  acknowledgedAt : DateTime
+}
+
+class Command {
+  actuator : String
+  value : float
+  expiry : DateTime
+  status : String
+  --
+  confirm()
+  cancel()
+}
+
+StaffMember <|-- Technician
+StaffMember <|-- Manager
+StaffMember <|-- Biologist
+
+StaffMember "0..1" -right- "*" Alert : ▶ acknowledges
+Incident "1" -up- "1..*" Alert : ▲ raises
+Tank "1" -up- "*" Incident
+Technician "1" -down- "*" Command : ▶ sends
+Command "*" -down- "1" Tank : ▼ targets
+Tank "1" -down- "*" Reading
+Tank "1" -down- "*" Forecast
+Tank "1" -down- "0..1" Batch : ▼ holds
+Tank "1" -down- "*" Meal
+Batch "*" -down- "1..*" AgeProfile : ▼ follows
+@enduml

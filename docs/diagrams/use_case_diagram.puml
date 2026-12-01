@@ -1,0 +1,94 @@
+@startuml use_case_diagram
+left to right direction
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Inter
+skinparam defaultFontSize 13
+skinparam roundCorner 10
+skinparam nodesep 22
+skinparam ranksep 55
+skinparam ArrowColor #4A4A4A
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #4A3570
+skinparam actor {
+  BackgroundColor #E9E1F7
+  BorderColor #7A5AA6
+  StereotypeFontColor #6B5491
+}
+skinparam usecase {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5AA6
+}
+skinparam rectangle {
+  BorderColor #7A5AA6
+  FontStyle bold
+}
+
+actor "Staff member" as SM
+actor "Biologist" as BI
+actor "Manager" as MA
+actor "Technician" as TE
+actor "Telegram and SMS" as TG <<external system>>
+actor "Clock\n(every 60 s,\nfeeding plan)" as CK
+actor "Probes" as PR <<device>>
+actor "Overhead camera" as CA <<device>>
+actor "Actuators" as AC <<device>>
+
+rectangle "Mobile app" as APP #FBF9FE {
+  usecase "View the dashboard" as UC_VD
+  usecase "Approve closed-loop\ncontrol" as UC_CL
+  usecase "Validate meal-stop thresholds\nand image labels" as UC_VAL
+  usecase "Set setpoints and\nthresholds by batch age" as UC_SP
+  usecase "Manage the\nbatch register" as UC_BR
+  usecase "Record an incident's\nreal cause" as UC_RC
+  usecase "Switch the tank to\nmaintenance mode" as UC_MM
+  usecase "Send a confirmed\nmanual command" as UC_CMD
+  usecase "Receive and acknowledge\nan alert" as UC_AK
+  usecase "Authenticate" as UC_AU
+}
+rectangle "Tank N1 monitoring and control" as IOT #FBF9FE {
+  usecase "Detect and classify\nan anomaly" as UC_DA
+  usecase "Forecast DO and\ntemperature" as UC_FC
+  usecase "Measure the water" as UC_MW
+  usecase "Run a meal" as UC_RM
+  usecase "Alert the staff" as UC_AS
+  usecase "Judge the meal\nby camera" as UC_JM
+  usecase "Execute or refuse\na command" as UC_EX
+  usecase "Regulate DO and\ntemperature" as UC_RG
+  usecase "Stop the feeder" as UC_SF
+}
+
+SM <|-- BI
+SM <|-- MA
+SM <|-- TE
+SM --- UC_VD
+BI -- UC_CL
+BI -- UC_VAL
+BI -- UC_SP
+MA -- UC_BR
+TE -- UC_RC
+TE -- UC_MM
+TE -- UC_CMD
+SM --- UC_AK
+TG -- UC_AK
+
+UC_VD ..> UC_AU : <<include>>
+UC_CMD ..> UC_AU : <<include>>
+UC_CMD ...> UC_EX : <<include>>
+
+TG --- UC_AS
+CK -- UC_DA
+CK -- UC_FC
+CK -- UC_MW
+CK -- UC_RM
+PR -- UC_MW
+UC_DA <.. UC_AS : <<extend>>\nwarning or worse\n
+UC_MW <... UC_RG : <<extend>>\nout of range\n
+UC_RM ..> UC_JM : <<include>>
+UC_JM <.. UC_SF : <<extend>>\nfish stop eating\n
+UC_AS -[hidden]- UC_EX
+UC_JM -- CA
+UC_EX -- AC
+UC_RG -- AC
+UC_SF -- AC
+@enduml

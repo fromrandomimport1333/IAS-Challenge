@@ -1,0 +1,57 @@
+@startuml poc_network
+left to right direction
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Inter
+skinparam defaultFontSize 13
+skinparam roundCorner 10
+skinparam nodesep 55
+skinparam ranksep 70
+skinparam ArrowColor #4A4A4A
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #333333
+skinparam node {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5AA6
+}
+skinparam cloud {
+  BackgroundColor #FBF9FE
+  BorderColor #7A5AA6
+}
+skinparam rectangle {
+  BorderColor #7A5AA6
+  FontStyle bold
+}
+skinparam legend {
+  BackgroundColor #FBF9FE
+  BorderColor #7A5AA6
+  FontSize 12
+}
+
+rectangle "Farm network: private addresses (192.168.x.x)" as LAN #FFFFFF {
+  node "ESP32-S3 node\nsensors + servo" as ESP
+  node "Raspberry Pi A\nserver, API on port 8000\nvision model + camera" as PIA
+  node "Raspberry Pi B\nMQTT broker (Mosquitto)" as PIB
+}
+node "Router\nNAT + firewall:\nlets connections out,\ndrops uninvited ones in" as R
+cloud "Internet" as NET {
+  node "Tailscale\npublic HTTPS address\npi-a.<tailnet>.ts.net" as TS
+  node "Telegram" as TG
+}
+node "Phone, anywhere\nmobile app + Telegram" as PH
+
+ESP --> PIB : MQTT 1883\nreadings out,\ncommands in
+PIA --> PIB : MQTT 1883\ncommands out,\nreadings in
+PIA --> R : all of Pi A's\nInternet traffic
+R --> TS : Pi A's tunnel,\nkept open
+R --> TG : Pi A's alerts
+TS <-- PH : HTTPS\n(API calls)
+TG <-- PH : Telegram app
+R <.[#B03A2E]. PH
+
+legend bottom
+Arrows follow each connection from the device that opens it; data then flows both ways on it.
+<color:#B03A2E>Red dashed arrow</color>: the phone connecting directly. The router drops it, because no device inside asked for it.
+Nothing on the Internet can open a connection into the farm network.
+endlegend
+@enduml

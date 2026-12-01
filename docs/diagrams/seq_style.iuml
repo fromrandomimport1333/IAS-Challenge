@@ -1,0 +1,23 @@
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Inter
+skinparam defaultFontSize 13
+skinparam roundCorner 6
+skinparam maxMessageSize 260
+skinparam sequenceMessageAlign left
+skinparam sequence {
+  ParticipantBackgroundColor #E9E1F7
+  ParticipantBorderColor #7A5AA6
+  ActorBackgroundColor #E9E1F7
+  ActorBorderColor #7A5AA6
+  DatabaseBackgroundColor #E9E1F7
+  DatabaseBorderColor #7A5AA6
+  LifeLineBorderColor #9C86BF
+  LifeLineBackgroundColor #FBF9FE
+  ArrowColor #4A4A4A
+  GroupBorderColor #7A5AA6
+  GroupBackgroundColor #F3EEFB
+  GroupHeaderFontColor #4A3570
+}
+hide footbox
+autonumber

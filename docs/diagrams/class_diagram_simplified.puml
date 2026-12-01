@@ -1,0 +1,126 @@
+@startuml class_diagram_simplified
+' Simplified class diagram of the connected nursery tank (tank N1)
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Inter
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam nodesep 85
+skinparam ranksep 70
+skinparam roundCorner 6
+skinparam class {
+  BackgroundColor #FBF9FE
+  BorderColor #7A5AA6
+  HeaderBackgroundColor #E9E1F7
+  ArrowColor #4A4A4A
+  ArrowFontSize 12
+  ArrowFontColor #333333
+  StereotypeFontColor #6B4F96
+  StereotypeFontSize 11
+}
+hide circle
+hide empty members
+
+class Tank {
+  id : String
+  volume : float
+  mode : String
+}
+
+class Batch {
+  species : String
+  hatchingDate : Date
+  headcount : int
+  meanWeight : float
+  --
+  ageDays() : int
+}
+
+class Node <<ESP32-S3>> {
+  id : String
+  firmwareVersion : String
+  --
+  readSensors()
+  applyCommand(c : Command)
+  enterSafeState()
+}
+
+class Sensor {
+  id : String
+  quantity : String
+  unit : String
+}
+
+class Reading {
+  timestamp : DateTime
+  value : float
+  status : String
+}
+
+class Actuator {
+  id : String
+  type : String
+  state : String
+  safeState : String
+}
+
+class Command {
+  id : String
+  value : float
+  expiry : DateTime
+  result : String
+  --
+  isExpired() : bool
+}
+
+class CameraUnit <<Raspberry Pi 5>> {
+  id : String
+  --
+  judgeMeal(m : Meal)
+}
+
+class Meal {
+  plannedTime : DateTime
+  plannedQty : float
+  deliveredQty : float
+  stoppedByVision : bool
+}
+
+class Forecast {
+  createdAt : DateTime
+  target : String
+  horizonHours : int
+  value : float
+}
+
+class Incident {
+  start : DateTime
+  type : String
+  severity : String
+}
+
+class Alert {
+  channel : String
+  sentAt : DateTime
+  acknowledgedAt : DateTime
+}
+
+class StaffMember {
+  name : String
+  role : String
+}
+
+Tank "1" -right- "0..1" Batch : ▶ holds
+Tank "1" -down- "1" Node : ▼ equipped with
+Node "1" *-down- "1..*" Sensor
+Node "1" *-down- "1..*" Actuator
+Sensor "1" -down- "*" Reading : ▼ produces
+Actuator "1" -down- "*" Command : ▼ receives
+Tank "1" -down- "*" Meal
+CameraUnit "1" -up- "*" Meal : ▲ judges
+Tank "1" -down- "*" Forecast
+Tank "1" -down- "*" Incident
+Incident "1" -down- "1..*" Alert : ▼ raises
+StaffMember "0..1" -right- "*" Alert : ▶ acknowledges
+StaffMember "0..1" -- "*" Command : ▼ sends
+@enduml

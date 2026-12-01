@@ -1,0 +1,29 @@
+@startuml seq1_login_dashboard
+!include seq_style.iuml
+actor "Staff member" as U
+participant "Mobile app" as A
+participant "Server (API)" as S
+database "Time-series\ndatabase" as D
+
+U -> A : enter email and password
+A -> S : login(email, password)
+S -> S : check credentials and role
+alt credentials valid
+  S --> A : session token, role (viewer or operator)
+  A -> S : get tank status (token)
+  S -> D : latest readings, forecast, open alerts
+  D --> S : data
+  S --> A : status, readings, forecast band
+  A --> U : dashboard: status, curves,\ntime before the critical threshold
+  loop every 60 s while the dashboard is open
+    A -> S : get new readings (token)
+    S -> D : query
+    D --> S : readings
+    S --> A : readings
+    A --> U : curves updated
+  end
+else credentials invalid
+  S --> A : error
+  A --> U : "Wrong email or password"
+end
+@enduml

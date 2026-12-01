@@ -1,0 +1,102 @@
+# Settings for the nursery tank server.
+# Copy this file to config.toml, then change what you need.
+# Every value below is the default, so you can delete the lines you keep as they are.
+
+[server]
+host = "0.0.0.0"        # 0.0.0.0 lets the phone reach the laptop on the same Wi-Fi
+port = 8000             # the app calls http://<laptop-ip>:8000
+database = "aqua.db"    # SQLite file, created on first start
+token_hours = 12        # how long a login stays valid
+cors_origins = ["*"]    # only matters if the app is a web app; "*" is fine for the PoC
+access_log = true       # print every request (handy while building the app)
+
+[mqtt]
+host = "192.168.1.10"   # [TO CONFIRM] address of Pi B, the broker ("localhost" if Mosquitto runs on the laptop)
+port = 1883
+username = ""           # leave empty if the broker allows anonymous access
+password = ""
+client_id = "aqua-server"
+prefix = "hatchery/n1"  # topics: <prefix>/telemetry, /cmd, /ack, /status, /info, /meal, /vision
+
+[tank]
+id = "n1"
+name = "Nursery tank N1"
+
+[commands]
+# Actuators staff can switch on for a set time from the Live tab. These are the
+# names the node accepts in the "valve" field of a command.
+actuators = ["o2_valve", "air_boost", "heater"]
+max_duration_s = 3600            # [TO CONFIRM] longest override; the node's own cap must allow it
+confirm_window_s = 60            # time the operator has to confirm a prepared command
+ack_timeout_s = 10               # how long to wait for the node's answer
+send_ts = true                   # put the send time in each command; false if the node has no clock
+
+# Names shown in the app. Write only the ones you want to change.
+[commands.labels]
+o2_valve = "O2 valve"
+o2_emergency = "O2 emergency valve"
+air_boost = "Air boost"
+heater = "Heater"
+feeder = "Feeder"
+
+[alerts]
+escalate_after_s = 180   # a critical alert not acknowledged after 3 min: escalate
+clear_after_s = 600      # back in range for 10 min: all clear
+silence_after_s = 180    # no data for 3 min: "node offline" alert ("no link to the broker" if that is why)
+
+[forecast]
+quantities = ["do_pct", "temp_c"]
+horizon_h = 6            # how far ahead (the report: 1 to 6 h)
+step_min = 10            # one forecast point every 10 min
+history_min = 60         # the trend model looks at the last 60 min
+every_s = 60             # recompute every minute
+alert_within_min = 30    # [TO CONFIRM] alert when a critical limit is forecast within 30 min
+model = "trend"          # built-in baseline; the team's model: "package.module:function"
+
+[feeding]
+camera_stop = "shadow"   # shadow (PoC): the camera's stop is only recorded; active: it stops the feeder
+plan = ["08:00", "11:00", "14:00", "17:00"]   # [TO CONFIRM] meal times, from the feeding plan
+cap_g = 50.0             # [TO CONFIRM] usual cap of one meal, in grams
+max_cap_g = 200.0        # [TO CONFIRM] highest cap an operator can set
+pulse_g = 2.0            # [TO CONFIRM] grams per feeder pulse (feeder calibration)
+do_quantity = "do_pct"   # the oxygen reading the gate checks; "" to skip the oxygen checks
+suspend_below = 70.0     # [TO CONFIRM] no meal below this DO
+reduce_below = 80.0      # [TO CONFIRM] smaller meal below this DO
+reduce_factor = 0.5      # [TO CONFIRM] the smaller meal is this share of the usual cap
+appetite_drop_pct = 40.0 # [TO CONFIRM] alert when a meal is this much below the recent average
+appetite_meals = 5       # how many previous meals make the average
+meal_timeout_min = 30    # a meal with no end report after this shows as "unfinished"
+
+# One table per quantity, named exactly like the field the node sends.
+# Leave out a limit you do not need.
+# [TO CONFIRM] Placeholder values for testing with the DHT22. The real
+# thresholds depend on the batch age and still have to come from the farm
+# (report, Annex D).
+[thresholds.temp_c]
+low_warning = 15.0
+high_warning = 28.0
+low_critical = 12.0
+high_critical = 32.0
+
+# DO in % saturation. 60 % critical is the report's example; the warning limit is a placeholder.
+[thresholds.do_pct]
+low_warning = 80.0       # [TO CONFIRM]
+low_critical = 60.0
+
+# [TO CONFIRM] pH limits from the biologist; remove the # signs once you have them.
+# [thresholds.ph]
+# low_warning =
+# high_warning =
+# low_critical =
+# high_critical =
+
+# Units shown in the app, per quantity.
+[units]
+temp_c = "°C"
+do_pct = "%"
+humidity = "%"
+
+[telegram]
+bot_token = ""            # from @BotFather; leave empty to switch Telegram off
+chat_ids = []             # chats that receive every alert, e.g. ["123456789"]
+escalation_chat_ids = []  # extra chats added when an alert escalates

@@ -1,0 +1,50 @@
+# Each folder may add its own .gitignore; these rules cover the whole repository.
+
+# Python environments and caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets and local settings: never commit them
+.env
+*.env
+config.toml
+include/secrets.h
+
+# Databases written by the server
+*.db
+*.db-journal
+
+# Datasets: too big for git, and their licences belong to their authors
+*.csv
+*.mp4
+*.avi
+*.wav
+*.npy
+fake_clips/
+cache/
+datasets/
+train/
+valid/
+test/images/
+test/labels/
+data.yaml
+
+# Training output and trained weights: publish weights in a GitHub Release instead
+runs/
+forecast_out/
+*.pt
+*.pth
+*.onnx
+*.joblib
+*_ncnn_model/
+
+# Build output
+.pio/
+.vscode/
+build/
+.dart_tool/
+*.iml
+.idea/

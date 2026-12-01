@@ -1,0 +1,29 @@
+@startuml seq3_manual_command
+!include seq_style.iuml
+actor "Technician" as U
+participant "Mobile app" as A
+participant "Server (API)" as S
+participant "Gateway\n(MQTT broker)" as G
+participant "Tank node\n(ESP32-S3)" as N
+participant "Actuator" as X
+
+U -> A : choose the actuator and the value
+A -> A : check the role is "operator"
+A --> U : summary and "Confirm?" (step 1)
+U -> A : confirm (step 2)
+A -> S : sendCommand(actuator, value, token)
+S -> S : check role and bounds,\nadd id and expiry, log it
+S -> G : publish hatchery/n1/cmd/<actuator>\n(QoS 1)
+G -> N : deliver the command
+N -> N : check bounds and expiry
+alt valid
+  N -> X : drive the actuator
+  N -> G : publish hatchery/n1/ack/<actuator>:\nexecuted
+else expired or out of bounds
+  N -> G : publish hatchery/n1/ack/<actuator>:\nrefused, reason
+end
+G -> S : forward the acknowledgment
+S -> S : log the result
+S --> A : command result
+A --> U : "Executed" or "Refused: reason"
+@enduml

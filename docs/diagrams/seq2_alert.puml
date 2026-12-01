@@ -1,0 +1,32 @@
+@startuml seq2_alert
+!include seq_style.iuml
+actor "Technician" as U
+participant "Mobile app" as A
+participant "Server (API)" as S
+participant "Telegram" as T
+participant "Gateway" as G
+
+S -> S : anomaly detected:\nincident created, alert level set
+S -> T : send the alert
+T -> U : alert message
+S -> G : send an SMS
+G -> U : SMS
+alt acknowledged within 3 min
+  U -> A : open the alert
+  A -> S : get alert details (token)
+  S --> A : incident, readings,\ntime before the critical threshold
+  U -> A : acknowledge
+  A -> S : acknowledge(alertId, token)
+  S -> S : record who and when, stop the escalation
+  S --> A : acknowledged
+  A --> U : alert shown as acknowledged
+else no acknowledgment
+  S -> G : sound the siren
+  S -> T : notify the next person
+end
+opt after the event
+  U -> A : record the real cause\n(real, false, sensor or actuator fault)
+  A -> S : update the incident (token)
+  S --> A : saved
+end
+@enduml
