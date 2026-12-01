@@ -1,0 +1,29 @@
+% README banner. Build: cd docs/assets && pdflatex banner.tex && pdftoppm -png -r 200 -singlefile banner.pdf banner
+\documentclass[border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{xcolor}
+\usepackage{tikz}
+\definecolor{deep}{HTML}{0D3B3A}
+\definecolor{teal}{HTML}{0D5C58}
+\definecolor{foam}{HTML}{E7F1EF}
+\begin{document}
+\begin{tikzpicture}
+  \clip (0,0) rectangle (19,5);
+  \fill[deep] (0,0) rectangle (19,5);
+  % water waves
+  \foreach \y/\o in {1.25/0.16,0.85/0.26,0.45/0.38}{
+    \fill[teal,opacity=\o] (0,0) -- (0,\y)
+      \foreach \x in {0,2,...,18}{ .. controls (\x+0.5,\y+0.28) and (\x+1.5,\y-0.28) .. (\x+2,\y) } -- (19,0) -- cycle;}
+  % tank outline with fish dots
+  \draw[foam,line width=1.6pt,rounded corners=4pt] (14.2,1.5) rectangle (17.8,4.1);
+  \draw[foam,line width=1pt,opacity=.5] (14.2,3.5) -- (17.8,3.5);
+  \foreach \p in {(14.9,2.4),(15.6,2.9),(16.3,2.2),(17.0,2.8),(15.3,2.0),(16.7,3.2)}
+    \fill[foam] \p ellipse (0.17 and 0.08);
+  \node[foam,font=\bfseries\small] at (16,4.4) {N1};
+  \node[anchor=west,text=white,font=\bfseries\fontsize{30}{34}\selectfont] at (0.9,3.35) {Connected Nursery Tank};
+  \node[anchor=west,text=foam,font=\fontsize{12.5}{15}\selectfont,align=left] at (0.95,2.25)
+    {Forecast oxygen. Stay safe without software.\\Stop each meal when the fish stop eating.};
+\end{tikzpicture}
+\end{document}

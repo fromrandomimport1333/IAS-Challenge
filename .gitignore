@@ -48,3 +48,9 @@ build/
 .dart_tool/
 *.iml
 .idea/
+
+# LaTeX build files (the report PDF is copied to docs/)
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.out
+docs/report/report.pdf
